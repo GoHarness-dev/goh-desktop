@@ -323,3 +323,5 @@ dialog p { color: var(--muted); overflow-wrap: anywhere; margin-bottom: 8px; }
 .markdown table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .markdown :is(th, td) { border: 1px solid var(--rule); padding: .32em .6em; }
 .markdown-link { text-decoration: underline; }
+
+.session-list-actions { display: flex; gap: 2px; }

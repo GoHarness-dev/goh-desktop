@@ -18,6 +18,8 @@ const paths: Record<string, string> = {
   preview: "M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   history: "M3 12a9 9 0 1 1 3 6.7M3 6v6h6m3-5v5l4 2",
   attach: "m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9m-5 13a1.5 1.5 0 0 0 2 2l8-8",
+  upload: "M12 16V4m-4 4 4-4 4 4M5 16v4h14v-4",
+  fork: "M7 4v12m10-12v4a4 4 0 0 1-4 4H7m-2 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   download: "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",
   session: "M4 5h16v11H9l-5 4z",
   pin: "m10 4 10 10m-8-8-4 4-3 1 8 8 1-3 4-4M5 19l4-4",

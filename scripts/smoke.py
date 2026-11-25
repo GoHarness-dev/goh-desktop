@@ -131,6 +131,9 @@ class ScriptedModel(BaseHTTPRequestHandler):
                     "![Image label](https://example.invalid/image.png)\n\n"
                     "<span>Literal HTML fixture</span>"
                 )
+            elif "fixture continue imported session" in prompt:
+                retained = any(isinstance(m.get("content"), str) and "Build tools available" in m["content"] for m in messages[:user])
+                role["content"] = "Imported conversation continued" if retained else "Imported history was missing"
             elif "fixture provider follow-up" in prompt:
                 role["content"] = "Provider recovered"
             elif "fixture verify context" in prompt:
@@ -304,6 +307,12 @@ def execute(binary, root, endpoint, mode, launcher):
             (project / "supplement.txt").write_text("SUPPLEMENT_FIXTURE_MARKER\n", encoding="utf-8")
             png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1Z8AAAAASUVORK5CYII="
             (project / "context image.png").write_bytes(base64.b64decode(png))
+    if mode == "workspace":
+        (root / "invalid-archive.json").write_text("{", encoding="utf-8")
+        pending = {"format":"independent-harness/session","version":1,
+                   "source_session_id":"20000101T000000-000000000000000000000001",
+                   "project":str(projects[1]), "pending_effects":["interrupted-fixture"], "records":[]}
+        (root / "pending-archive.json").write_text(json.dumps(pending), encoding="utf-8")
     if mode == "audit":
         audit_projects(root, env, endpoint, projects)
     config.write_text(json.dumps({"projects":[str(p) for p in projects],"endpoint":endpoint+"/v1",
@@ -424,6 +433,17 @@ def main():
                 html_tools = (root / "session-test-tools.html").read_text(encoding="utf-8")
                 assert "Build tools available" in html and "&lt;desktop-preview-fixture&gt;" in html, "HTML export did not escape the fixture prompt"
                 assert "<h2>Tool result</h2>" not in html and "<h2>Tool result</h2>" in html_tools, "HTML export did not honor the tool output option"
+                copied = {}
+                for path in (root / "desktop-data/sessions").glob("*.jsonl"):
+                    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+                    for record in records:
+                        if record["type"] in ("session_forked", "session_imported"):
+                            assert record["data"]["source_session_id"] == results["session"], "derived journal has the wrong origin"
+                            assert path.stem != results["session"], "derived journal reused the source ID"
+                            copied[record["type"]] = path.stem
+                assert set(copied) == {"session_forked", "session_imported"}, "missing derived sessions"
+                assert len(set(copied.values())) == 2, "fork and import reused the same ID"
+                results["session_copies_checked"] = True
                 results["exports_checked"] = True
         except Exception:
             log_path = root / "desktop.log"

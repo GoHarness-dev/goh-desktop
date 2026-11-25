@@ -19,6 +19,7 @@ export async function checkWorkspace(
   open: (session: Session) => Promise<void>,
   saveQueue: () => Promise<void>,
   insertReferences: (session: Session, refs: string[]) => void,
+  importArchive: (path: string, pickArchive: (path: string) => PromiseLike<Session | null>) => Promise<void>,
 ) {
   const mac = /Mac/.test(navigator.platform);
   document.dispatchEvent(new KeyboardEvent("keydown", { key:"P", shiftKey:true, metaKey:mac, ctrlKey:!mac }));
@@ -184,6 +185,9 @@ export async function checkWorkspace(
   try { await api.smokeExportSession(created, "markdown", false); }
   catch (error) { blocked = String(error).includes("finish before exporting"); }
   if (!blocked) throw new Error("active-session export was allowed");
+  blocked = false;
+  try { await api.forkSession(created); } catch (error) { blocked = String(error).includes("finish before forking"); }
+  if (!blocked) throw new Error("an active session was forked");
   [...challenge.querySelectorAll<HTMLButtonElement>("button")].find(control => control.textContent === "Continue in Plan")!.click();
   await waitFor(idle, "Plan did not finish after the manual review");
   const refs = await api.smokeFileReferences(created, [second + "/context café.txt", second + "/supplement.txt", second + "/context image.png"]);
@@ -307,6 +311,35 @@ export async function checkWorkspace(
   try { await api.smokeExportSession(created, "markdown", false); }
   catch (error) { collision = String(error).includes("must not exist"); }
   if (!collision) throw new Error("export replaced an existing transcript");
+  searchSessions("Review project");
+  get("existing").querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!.click();
+  await waitFor(() => preview.open && get("preview-messages").textContent!.includes("GoHarness"), "preview did not reopen for the fork");
+  get("fork-preview").click();
+  await waitFor(() => !preview.open && get("session-name").textContent === "Fork of Review project" &&
+    includesMessage("Build tools available"), "fork did not open with the source conversation");
+  await saveQueue();
+  const forked = (await api.workspace()).active;
+  if (forked === created.id || get("session-path").textContent !== second) throw new Error("fork did not create a new session in the same project");
+
+  const target = (await api.projectAccess(first + "/common")).path;
+  for (const [fixture, reason] of [["invalid-archive.json", "invalid portable session"], ["pending-archive.json", "uncertain effects"]]) {
+    let rejected = false;
+    try { await api.smokeImportSession(target, fixture); }
+    catch (error) { rejected = String(error).includes(reason); }
+    if (!rejected) throw new Error("GoHarness accepted " + fixture);
+  }
+  const beforeImport = await api.sessions(target);
+  if (beforeImport.length) throw new Error("rejecting an archive left a session behind");
+  await importArchive(target, path => api.smokeImportSession(path, "session-test.json"));
+  if (get("session-path").textContent !== target || !get("session-name").textContent?.startsWith("Imported · ") ||
+      !includesMessage("Build tools available")) throw new Error("portable archive failed to reopen in the chosen project");
+  await saveQueue();
+  const imported = (await api.workspace()).active;
+  if (imported === created.id || imported === forked) throw new Error("archive import reused an existing session ID");
+  run("fixture continue imported session");
+  await waitFor(() => idle() && includesMessage("Imported conversation continued"), "provider did not receive the imported history");
+  await open(created);
+  if (includesMessage("Imported conversation continued")) throw new Error("imported session changed the source");
   await saveQueue();
   const savedWorkspace = await api.workspace();
   if (savedWorkspace.names[created.id] !== "Review project" ||
@@ -331,5 +364,9 @@ export async function checkWorkspace(
   blocked = false;
   try { await api.start(other, "fixture revoked"); } catch (error) { blocked = String(error).includes("trust this folder"); }
   if (!blocked) throw new Error("a reopened run was allowed after revoking trust");
+  blocked = false;
+  try { await api.smokeImportSession(target, "session-test.json"); }
+  catch (error) { blocked = String(error).includes("trust this folder"); }
+  if (!blocked) throw new Error("an archive was imported into an untrusted project");
   return savedWorkspace;
 }

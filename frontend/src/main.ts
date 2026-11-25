@@ -692,19 +692,32 @@ async function send(tab: Tab, text: string, acknowledge = false) {
 const pick = action(async () => requestProject(await api.pick()));
 get("pick").onclick = pick;
 get("empty-pick").onclick = pick;
-async function createSession(path: string) {
+async function addSession(create: () => PromiseLike<Session | null>, title?: (session: Session) => string) {
   if (creatingSession) return;
-  if (tabs.size >= 30) throw new Error("Close a session tab before creating another.");
+  if (tabs.size >= 30) throw new Error("Close a session tab before opening another.");
   creatingSession = true;
   try {
-    const session = await api.create(path);
+    const session = await create();
+    if (!session) return;
+    if (title) prefs.names[session.id] = [...title(session)].slice(0, 80).join("");
     await open(session);
-    await refreshSessions(path);
+    await refreshSessions(session.project);
     prompt.focus();
   } finally {
     creatingSession = false;
   }
 }
+
+const createSession = (path: string) => addSession(() => api.create(path));
+
+async function importArchive(path: string, pickArchive = api.importSession) {
+  const trusted = await ensureProjectTrust(path);
+  if (trusted) await addSession(() => pickArchive(trusted), session => "Imported · " + sessionLabel(session));
+}
+const importCurrent = action(async () => { if (project) await importArchive(project); });
+get("import-session").onclick = importCurrent;
+
+const forkSession = (source: Session) => addSession(() => api.forkSession(source), () => "Fork of " + sessionLabel(source));
 
 const newSession = action(async () => {
   if (!project) await pick();
@@ -1059,6 +1072,7 @@ const previewDialog = get<HTMLDialogElement>("preview-dialog");
 const previewMessages = get("preview-messages");
 const previewStatus = get("preview-status");
 const openPreview = get<HTMLButtonElement>("open-preview");
+const forkPreview = get<HTMLButtonElement>("fork-preview");
 let previewRequest = 0;
 
 async function showPreview(session: Session) {
@@ -1070,6 +1084,11 @@ async function showPreview(session: Session) {
   openPreview.onclick = action(async () => {
     previewDialog.close();
     await open(session);
+  });
+  forkPreview.disabled = !!tabs.get(session.id)?.running;
+  forkPreview.onclick = action(async () => {
+    previewDialog.close();
+    await forkSession(session);
   });
   if (!previewDialog.open) previewDialog.showModal();
   try {
@@ -1230,11 +1249,16 @@ function getCommands(): Command[] {
     candidates.push({label:"View run history",glyph:"history",run:showRunHistory});
     if (!get<HTMLButtonElement>("session-export").disabled) {
       candidates.push({label:"Export current session…",glyph:"download",run:showExport});
+      candidates.push({label:"Fork current session",glyph:"fork",run:action(() => {
+        const source = tabs.get(active);
+        return source ? forkSession(source.session) : Promise.resolve();
+      })});
     }
     candidates.push({label:"Rename current session",glyph:"edit",run:renameSession});
     candidates.push({label:"Close current session tab",glyph:"close",run:() => closeTab(tabs.get(active)!)});
   }
   if (project) {
+    candidates.push({label:"Import session archive…",glyph:"upload",run:importCurrent});
     candidates.push({label:"Filter sessions in this project",glyph:"search",run:() => {
       if (!prefs.sidebar) sidebar();
       get("session-filter").focus();
@@ -1414,7 +1438,7 @@ void action(async () => {
         return;
       }
       const { checkWorkspace } = await import("./workspace-check");
-      const state = await checkWorkspace(smoke,requestProject,open,() => saved,insertReferences);
+      const state = await checkWorkspace(smoke,requestProject,open,() => saved,insertReferences,importArchive);
       await api.report(JSON.stringify({step:"workspace-passed",theme:state.theme,session:state.active}),true);
     } catch (err) {
       await api.report(JSON.stringify({step:"failed",error:errorText(err)}),true);

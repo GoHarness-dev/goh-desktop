@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -24,18 +23,8 @@ type SessionPreview struct {
 
 func (h *Host) Preview(session Session) (SessionPreview, error) {
 	var preview SessionPreview
-	root, err := os.OpenRoot(h.sessions)
-	if err != nil {
+	if err := h.validateSessionProject(session); err != nil {
 		return preview, err
-	}
-	file, _, header, err := openJournal(root, session.ID)
-	root.Close()
-	if err != nil {
-		return preview, err
-	}
-	file.Close()
-	if !samePath(header.Project, session.Project) {
-		return preview, errors.New("session belongs to another project")
 	}
 	if _, err := h.Versions(); err != nil {
 		return preview, err

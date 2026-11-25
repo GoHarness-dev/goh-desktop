@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -24,45 +23,17 @@ func (h *Host) Export(session Session, format string, includeTools bool, destina
 	default:
 		return errors.New("choose Markdown, HTML, or a portable GoHarness archive")
 	}
-	root, err := os.OpenRoot(h.sessions)
-	if err != nil {
+	if err := h.validateSessionProject(session); err != nil {
 		return err
-	}
-	file, _, header, err := openJournal(root, session.ID)
-	root.Close()
-	if err != nil {
-		return err
-	}
-	file.Close()
-	if !samePath(header.Project, session.Project) {
-		return errors.New("session belongs to another project")
 	}
 	if _, err := h.Versions(); err != nil {
 		return err
 	}
-
-	h.mu.Lock()
-	if h.closed || h.restarting || h.exports[session.ID] {
-		h.mu.Unlock()
-		return errors.New("an export is running or the desktop is closing")
+	release, err := h.reserveSessionOperation(session.ID, "exporting", "")
+	if err != nil {
+		return err
 	}
-	for active := range h.runs {
-		if active.ID == session.ID {
-			h.mu.Unlock()
-			return errors.New("wait for this run to finish before exporting its session")
-		}
-	}
-	h.exports[session.ID] = true
-	h.operations++
-	h.wg.Add(1)
-	h.mu.Unlock()
-	defer func() {
-		h.mu.Lock()
-		delete(h.exports, session.ID)
-		h.operations--
-		h.mu.Unlock()
-		h.wg.Done()
-	}()
+	defer release()
 
 	ctx, cancel := context.WithTimeout(h.ctx, 45*time.Second)
 	defer cancel()

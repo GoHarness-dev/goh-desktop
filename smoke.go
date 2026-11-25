@@ -62,3 +62,14 @@ func (s *Service) SmokeFileReferences(session desktop.Session, paths []string) (
 	}
 	return desktop.FileReferences(session.Project, paths)
 }
+
+func (s *Service) SmokeImportSession(project, fixture string) (desktop.Session, error) {
+	if s.smoke == nil || s.smoke.Mode != "workspace" {
+		return desktop.Session{}, errors.New("an active workspace fixture is required")
+	}
+	switch fixture {
+	case "session-test.json", "invalid-archive.json", "pending-archive.json":
+		return s.host.ImportSession(project, filepath.Join(filepath.Dir(s.smoke.Report), fixture))
+	}
+	return desktop.Session{}, errors.New("unknown archive fixture")
+}

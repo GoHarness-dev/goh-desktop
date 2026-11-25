@@ -93,7 +93,7 @@ type Host struct {
 	projects, trusted                    []string
 	helpers                              map[string]*slot
 	runs                                 map[Session]*run
-	exports                              map[string]bool
+	sessionOperations                    map[string]bool
 	closed, restarting, changingProvider bool
 	operations                           int
 	authCancel                           context.CancelFunc
@@ -109,7 +109,7 @@ func New(root, binary string, versions Versions, expected string, development bo
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Host{root: root, sessions: sessions, binary: binary, versions: versions, expected: expected, development: development, emit: emit, ctx: ctx, shutdown: cancel, helpers: make(map[string]*slot), runs: make(map[Session]*run), exports: make(map[string]bool)}
+	h := &Host{root: root, sessions: sessions, binary: binary, versions: versions, expected: expected, development: development, emit: emit, ctx: ctx, shutdown: cancel, helpers: make(map[string]*slot), runs: make(map[Session]*run), sessionOperations: make(map[string]bool)}
 	data, err := os.ReadFile(filepath.Join(root, "projects.json"))
 	if err == nil {
 		err = json.Unmarshal(data, &h.projects)
@@ -434,8 +434,8 @@ func (h *Host) Start(session Session, prompt string, acknowledge bool, mode RunM
 	if h.trustedRootLocked(project) == "" {
 		return errProjectUntrusted
 	}
-	if h.exports[session.ID] {
-		return errors.New("wait for the session export to finish")
+	if h.sessionOperations[session.ID] {
+		return errors.New("wait for the session operation to finish")
 	}
 	if len(h.runs) >= 2 {
 		return errors.New("both run slots are in use")

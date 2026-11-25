@@ -84,3 +84,11 @@ Completed assistant replies render Markdown headings, emphasis, lists, code bloc
 The packaged workspace fixture streams Markdown through the bundled engine, checks formatted and inert content, navigates two matching replies by keyboard and buttons, and verifies the formatting after reopening. It checks the native clipboard in the isolated Ubuntu display. On macOS and Windows it checks that the Copy action is present.
 
 The workspace, audit, and agent smoke fixtures passed on macOS ARM64 and Ubuntu 24.04 ARM64. Ubuntu AMD64 passed an emulated version probe. Windows AMD64 and ARM64 installers cross-built. The Windows runtime remains unverified for this increment.
+
+## Session import and forking in 0.1.10
+
+Desktop uses the bundled engine’s `sessions import` and `sessions fork` commands. Import starts from the destination project and sets that project explicitly when opening a portable GoHarness JSON archive. Fork creates a new session in the source project using the completed conversation. Both start with fresh permission decisions. The original conversation stays available and runs can continue in each derived session independently.
+
+The workspace fixture forks from the session preview, imports an exported archive into a different trusted project, and continues the imported conversation with the scripted provider. It checks fresh IDs and origin records in both derived journals. It also tests active-run fork rejection, rejection of malformed archives and archives with uncertain effects, and rejection of import into a revoked folder. The import test supplies an archive path through the fixture bridge. The interactive Open dialog was outside this pass.
+
+The import and fork workspace fixture and the core agent smoke passed on installed macOS ARM64 and Ubuntu 24.04 ARM64 packages. Ubuntu passed the audit fixture. The final macOS audit reached the idle-helper stage and timed out before its final report. The Windows AMD64 and ARM64 installers cross-built, and the Ubuntu AMD64 version probe passed on retry after an emulation failure. The local VM became unavailable before the guest-built installers could be retrieved, so a complete release dry run was unable to run for this build.

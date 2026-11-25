@@ -46,5 +46,5 @@ jobs:
       target: ${{ matrix.target }}
       engine_tag: ${{ needs.engine.outputs.tag }}
       channel: dev
-      version: 0.1.9
+      version: 0.1.10
       sign: false

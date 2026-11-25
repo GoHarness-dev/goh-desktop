@@ -27,7 +27,7 @@
       <label class="project-search"><span data-icon="search"></span><input id="project-filter" placeholder="Filter projects" aria-label="Filter projects"></label>
       <nav id="projects" aria-label="Open and recent projects"></nav>
       <section id="project-sessions" hidden>
-        <div class="section-title"><span>Sessions</span><button id="create" class="icon-button" title="New session" aria-label="New session"><span data-icon="plus"></span></button></div>
+        <div class="section-title"><span>Sessions</span><div class="session-list-actions"><button id="import-session" class="icon-button" title="Import session archive into this project" aria-label="Import session archive into this project"><span data-icon="upload"></span></button><button id="create" class="icon-button" title="New session" aria-label="New session"><span data-icon="plus"></span></button></div></div>
         <label class="project-search"><span data-icon="search"></span><input id="session-filter" type="search" placeholder="Filter sessions" aria-label="Filter sessions by title or ID"></label>
         <div id="existing"></div>
       </section>
@@ -155,7 +155,10 @@
     <p id="preview-project" class="muted"></p>
     <p id="preview-status" role="status"></p>
     <div id="preview-messages"></div>
-    <div class="button-row"><button id="open-preview" type="button" class="primary">Open session</button></div>
+    <div class="button-row">
+      <button id="open-preview" type="button" class="primary">Open session</button>
+      <button id="fork-preview" type="button">Fork session</button>
+    </div>
   </dialog>
   <dialog id="export-dialog" aria-labelledby="export-title">
     <form id="export-form">

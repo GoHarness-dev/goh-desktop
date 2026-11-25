@@ -41,6 +41,8 @@ Choose a project and use **Filter sessions** to find a recent session by its dis
 
 Completed replies render Markdown, including code blocks and tables. Use **Copy reply** to copy the loaded Markdown source. **Find in session** searches loaded messages, including collapsed tool output, with previous and next controls.
 
+To branch a conversation, choose **Fork session** in its preview or **Fork current session** in the command palette. The fork copies the completed conversation into a new session in the same project. To relocate a portable GoHarness JSON archive, open the destination project and choose **Import session archive** from its Sessions area or the command palette. GoHarness preserves conversation history and starts the new session with its own tool permission decisions.
+
 ## Plan, verify, and export
 
 - Use the paperclip beside the composer or **Attach project files…** in the command palette. The picker inserts editable GoHarness `@` references for text files and PNG, JPEG, GIF, or WebP images inside the session’s project. When you send the message, GoHarness reads eligible files under its existing rules and sends their contents to the configured provider. Image input requires a compatible model. The conversation shows the confirmed filenames and session archives can include file contents.
@@ -67,20 +69,20 @@ On this workspace’s Mac, the upstream checkout already contains the required G
 
 ### Build and test a development package
 
-The following examples read the upstream tag from `engine-version.txt` and use `0.1.9` as a local development version.
+The following examples read the upstream tag from `engine-version.txt` and use `0.1.10` as a local development version.
 
 ```sh
 engine_tag="$(cat engine-version.txt)"
 
 # macOS universal
 python3 scripts/fetch-engine.py "$engine_tag" darwin-universal .cache/engine-mac
-python3 scripts/package.py --target darwin-universal --engine .cache/engine-mac --engine-tag "$engine_tag" --version 0.1.9 --output out/dev-mac
+python3 scripts/package.py --target darwin-universal --engine .cache/engine-mac --engine-tag "$engine_tag" --version 0.1.10 --output out/dev-mac
 python3 scripts/smoke.py out/dev-mac/goh-desktop-macos-universal.dmg --launcher --mode measure
 
 # Ubuntu 24.04 or later, use amd64 or arm64 to match the machine
 arch="$(dpkg --print-architecture)"
 python3 scripts/fetch-engine.py "$engine_tag" "linux-$arch" .cache/engine-linux
-python3 scripts/package.py --target "linux-$arch" --engine .cache/engine-linux --engine-tag "$engine_tag" --version 0.1.9 --output out/dev-linux
+python3 scripts/package.py --target "linux-$arch" --engine .cache/engine-linux --engine-tag "$engine_tag" --version 0.1.10 --output out/dev-linux
 sudo apt install "./out/dev-linux/goh-desktop-ubuntu-$arch.deb"
 xvfb-run -a dbus-run-session -- python3 scripts/smoke.py "out/dev-linux/goh-desktop-ubuntu-$arch.deb" --installed --launcher --mode measure
 ```
@@ -90,7 +92,7 @@ xvfb-run -a dbus-run-session -- python3 scripts/smoke.py "out/dev-linux/goh-desk
 $arch = "amd64"
 $engine_tag = (Get-Content engine-version.txt -Raw).Trim()
 python scripts/fetch-engine.py "$engine_tag" "windows-$arch" .cache/engine-windows
-python scripts/package.py --target "windows-$arch" --engine .cache/engine-windows --engine-tag "$engine_tag" --version 0.1.9 --output out/dev-windows
+python scripts/package.py --target "windows-$arch" --engine .cache/engine-windows --engine-tag "$engine_tag" --version 0.1.10 --output out/dev-windows
 python scripts/smoke.py "out/dev-windows/goh-desktop-windows-$arch-installer.exe"
 ```
 

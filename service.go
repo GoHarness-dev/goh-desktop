@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 
 	"github.com/Sanidhya14321/goh-desktop/internal/desktop"
 )
@@ -35,6 +36,21 @@ func (s *Service) RevokeTrust(path string) error  { return s.host.RevokeTrust(pa
 func (s *Service) SelectProject(dir string) (string, error)       { return s.host.SelectProject(dir) }
 func (s *Service) Sessions(dir string) ([]desktop.Session, error) { return s.host.Sessions(dir) }
 func (s *Service) Create(dir string) (desktop.Session, error)     { return s.host.Create(dir) }
+func (s *Service) ImportSession(project string) (*desktop.Session, error) {
+	archive, err := s.app.Dialog.OpenFile().AttachToWindow(s.window).CanChooseFiles(true).CanChooseDirectories(false).
+		SetTitle("Import session into "+filepath.Base(project)).AddFilter("GoHarness session archive", "*.json").PromptForSingleSelection()
+	if err != nil || archive == "" {
+		return nil, err
+	}
+	session, err := s.host.ImportSession(project, archive)
+	if err != nil {
+		return nil, err
+	}
+	return &session, nil
+}
+func (s *Service) ForkSession(source desktop.Session) (desktop.Session, error) {
+	return s.host.ForkSession(source)
+}
 func (s *Service) Preview(session desktop.Session) (desktop.SessionPreview, error) {
 	return s.host.Preview(session)
 }
