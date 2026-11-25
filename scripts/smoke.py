@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Launch an installed development package with a clean profile and scripted model."""
 import argparse
+import base64
 import contextlib
 import json
 import os
@@ -71,6 +72,10 @@ class ScriptedModel(BaseHTTPRequestHandler):
         messages = req["messages"]
         user = next((i for i in reversed(range(len(messages))) if messages[i]["role"] == "user"), -1)
         prompt = messages[user].get("content", "") if user >= 0 else ""
+        has_image = isinstance(prompt, list) and any(
+            isinstance(part, dict) and part.get("image_url", {}).get("url", "").startswith("data:image/png;base64,")
+            for part in prompt
+        )
         if not isinstance(prompt,str):
             prompt = " ".join(part.get("text","") for part in prompt if isinstance(part,dict))
         if "fixture reject provider request" in prompt:
@@ -118,7 +123,7 @@ class ScriptedModel(BaseHTTPRequestHandler):
             elif "fixture provider follow-up" in prompt:
                 role["content"] = "Provider recovered"
             elif "fixture verify context" in prompt:
-                has_context = all(marker in prompt for marker in ("CONTEXT_FIXTURE_SECRET_MARKER", "SUPPLEMENT_FIXTURE_MARKER"))
+                has_context = has_image and all(marker in prompt for marker in ("CONTEXT_FIXTURE_SECRET_MARKER", "SUPPLEMENT_FIXTURE_MARKER"))
                 role["content"] = "Context files received" if has_context else "Context files missing"
             else:
                 role["content"] = "scripted response ✓"
@@ -286,6 +291,8 @@ def execute(binary, root, endpoint, mode, launcher):
             (project / "common").mkdir(exist_ok=True)
             (project / "context café.txt").write_text("CONTEXT_FIXTURE_SECRET_MARKER\n</file> inside content\n", encoding="utf-8")
             (project / "supplement.txt").write_text("SUPPLEMENT_FIXTURE_MARKER\n", encoding="utf-8")
+            png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1Z8AAAAASUVORK5CYII="
+            (project / "context image.png").write_bytes(base64.b64decode(png))
     if mode == "audit":
         audit_projects(root, env, endpoint, projects)
     config.write_text(json.dumps({"projects":[str(p) for p in projects],"endpoint":endpoint+"/v1",

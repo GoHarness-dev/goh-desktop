@@ -54,6 +54,7 @@ const modifier = mac ? "⌘" : "Ctrl";
 get("palette-key").textContent = mac ? "⌘ K" : "Ctrl K";
 get("compose-key").textContent = modifier + " + Enter";
 let projects: string[] = [];
+let trustedFolders: string[] = [];
 let project = "";
 let sessions: Session[] = [];
 let active = "";
@@ -134,7 +135,39 @@ function iconButton(label: string, glyph: string, click: () => void, extra = "")
   return b;
 }
 
-function openProject(path: string) { return action(async () => choose(await api.select(path)))(); }
+const trustDialog = get<HTMLDialogElement>("trust-dialog");
+
+async function confirmTrust(path: string, revoke = false) {
+  if (trustDialog.open) return false;
+  get("trust-title").textContent = revoke ? "Revoke folder trust?" : "Trust this folder?";
+  get("trust-path").textContent = path;
+  get("trust-copy").textContent = revoke
+    ? "GoHarness will ask again before running sessions here. Existing sessions and tool permissions are kept."
+    : "GoHarness can read project context from this folder and its subfolders. Tool actions still follow your GoHarness permissions.";
+  get("trust-confirm").textContent = revoke ? "Revoke trust" : "Trust folder";
+  trustDialog.returnValue = "";
+  return new Promise<boolean>(resolve => {
+    trustDialog.addEventListener("close", () => resolve(trustDialog.returnValue === "confirm"), { once: true });
+    trustDialog.showModal();
+  });
+}
+
+async function ensureProjectTrust(path: string) {
+  const access = await api.projectAccess(path);
+  if (access.trusted_root) return access.path;
+  if (!await confirmTrust(access.path)) return "";
+  await api.trustProject(access.path);
+  trustedFolders = await api.trustedProjects();
+  return access.path;
+}
+
+async function requestProject(path: string) {
+  if (!path) return;
+  const trusted = await ensureProjectTrust(path);
+  if (trusted) await choose(await api.select(trusted));
+}
+
+function openProject(path: string) { return action(() => requestProject(path))(); }
 function togglePin(path: string) {
   const already = prefs.pins.includes(path);
   if (!already && prefs.pins.length >= 25) { announce("You can pin up to 25 projects."); return; }
@@ -275,24 +308,32 @@ async function open(session: Session) {
 
 async function restoreWorkspace() {
   let prior = prefs.project;
-  let missingProject = false;
+  let projectWarning = "";
   if (prior) {
     try {
-      project = prior = await api.select(prior);
-      await refreshSessions(project);
+      const access = await api.projectAccess(prior);
+      if (access.trusted_root) {
+        project = prior = await api.select(access.path);
+        await refreshSessions(project);
+      } else {
+        projectWarning = "Open the previous folder and review its trust to restore its sessions.";
+        project = prior = "";
+      }
     } catch {
       project = prior = "";
-      missingProject = true;
+      projectWarning = "The previously selected folder is unavailable. Choose another project.";
     }
   }
   const warnMissing = () => {
-    if (missingProject) announce("The previously selected folder is unavailable. Choose another project.");
+    if (projectWarning) announce(projectWarning);
   };
   if (!prefs.restore) { warnMissing(); return; }
   // A missing folder must not prevent tabs from other projects from reopening.
   const groups = [...new Set(prefs.tabs.map(tab => tab.project))];
   const valid = new Set((await Promise.all(groups.map(async path => {
-    try { return (await api.sessions(path)).map(s => s.id); } catch { return []; }
+    try {
+      return (await api.projectAccess(path)).trusted_root ? (await api.sessions(path)).map(s => s.id) : [];
+    } catch { return []; }
   }))).flat());
   for (const tab of prefs.tabs) {
     if (valid.has(tab.id)) await open(tab);
@@ -323,9 +364,10 @@ function applyEvent(tab: Tab, event: EngineEvent) {
       tab.runContext = { agent: data.agent, agent_mode: data.agent_mode };
       tab.status = "Running";
       break;
-    case "files_attached": {
+    case "files_attached":
+    case "images_attached": {
       const message = [...tab.entries].reverse().find(entry => entry.role === "user");
-      if (message && data.paths?.length) message.files = data.paths;
+      if (message && data.paths?.length) message.files = [...new Set([...(message.files ?? []), ...data.paths])];
       break;
     }
     case "assistant_started": tab.partial = ""; tab.toolProgress = undefined; break;
@@ -381,7 +423,9 @@ function applyEvent(tab: Tab, event: EngineEvent) {
 function queueRender() {
   if (renderQueued) return;
   renderQueued = true;
-  requestAnimationFrame(() => { renderQueued = false; drawNavigation(); drawSession(); });
+  // WebKit can pause animation frames for an occluded desktop window.
+  // A one-shot timer keeps batched input and completion state up to date.
+  window.setTimeout(() => { renderQueued = false; drawNavigation(); drawSession(); }, 16);
 }
 
 onFrames((id, frames) => {
@@ -598,7 +642,7 @@ async function send(tab: Tab, text: string, acknowledge = false) {
   }
 }
 
-const pick = action(async () => choose(await api.pick()));
+const pick = action(async () => requestProject(await api.pick()));
 get("pick").onclick = pick;
 get("empty-pick").onclick = pick;
 async function createSession(path: string) {
@@ -617,7 +661,8 @@ async function createSession(path: string) {
 
 const newSession = action(async () => {
   if (!project) await pick();
-  const chosen = project;
+  if (!project || creatingSession) return;
+  const chosen = await ensureProjectTrust(project);
   if (!chosen || creatingSession) return;
   if (!hasProvider && !(await refreshProvider()).model) {
     pendingSessionProject = chosen;
@@ -1107,6 +1152,14 @@ function getCommands(): Command[] {
     candidates.push({label:"Paste into active terminal",glyph:"terminal",run:action(() => terminalDock!.paste())});
     candidates.push({label:"Clear terminal scrollback",glyph:"terminal",run:() => terminalDock?.clear()});
   }
+  for (const path of trustedFolders) {
+    candidates.push({label:"Revoke folder trust", detail:path, glyph:"alert", run:action(async () => {
+      if (!await confirmTrust(path, true)) return;
+      await api.revokeTrust(path);
+      trustedFolders = await api.trustedProjects();
+      announce("Trust revoked. Open the folder again to run GoHarness there.");
+    })});
+  }
   for (const path of projectPaths()) {
     candidates.push({label:"Open " + nameOf(path), detail:path, glyph:"folder",run:() => {void openProject(path);}});
     candidates.push({label:"Open terminal in " + nameOf(path), detail:path, glyph:"terminal",run:openProjectTerminal(path)});
@@ -1183,7 +1236,7 @@ document.addEventListener("keydown", event => {
 },true);
 
 async function initializeWorkspace() {
-  projects = await api.projects();
+  [projects, trustedFolders] = await Promise.all([api.projects(), api.trustedProjects()]);
   const [stored, shells] = await Promise.allSettled([api.workspace(),api.shells()]);
   prefs = stored.status === "fulfilled" ? {...defaults,...stored.value} : {...defaults};
   const available = shells.status === "fulfilled" ? shells.value : [{id:"default",name:"Default shell"}];
@@ -1236,6 +1289,10 @@ void action(async () => {
         if (!active || get("session-name").textContent !== "Review project" || prefs.theme !== "graphite" || !get("terminal-dock").hidden) {
           throw new Error("the app did not restore the saved project, session, and theme");
         }
+        if ((await api.projectAccess(smoke.projects[0])).trusted_root ||
+            !(await api.projectAccess(smoke.projects[1])).trusted_root) {
+          throw new Error("folder trust changes did not survive relaunch");
+        }
         get("run-details").click();
         const runText = get("run-list").textContent ?? "";
         if (agentMode.value !== "build" || !runText.includes("No changes") ||
@@ -1244,14 +1301,14 @@ void action(async () => {
         }
         get("close-runs").click();
         const attached = get("messages").querySelector(".message-attachments");
-        if (!attached?.textContent?.includes("context café.txt") || get("messages").textContent?.includes("CONTEXT_FIXTURE_SECRET_MARKER")) {
+        if (!attached?.textContent?.includes("context café.txt") || !attached.textContent.includes("context image.png") || get("messages").textContent?.includes("CONTEXT_FIXTURE_SECRET_MARKER")) {
           throw new Error("restored history lost the attachment label or displayed its full contents");
         }
         await api.report(JSON.stringify({step:"workspace-restored",theme:prefs.theme,session:active}),true);
         return;
       }
       const { checkWorkspace } = await import("./workspace-check");
-      const state = await checkWorkspace(smoke,choose,open,() => saved,insertReferences);
+      const state = await checkWorkspace(smoke,requestProject,open,() => saved,insertReferences);
       await api.report(JSON.stringify({step:"workspace-passed",theme:state.theme,session:state.active}),true);
     } catch (err) {
       await api.report(JSON.stringify({step:"failed",error:errorText(err)}),true);

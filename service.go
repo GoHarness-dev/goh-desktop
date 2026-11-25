@@ -14,7 +14,7 @@ func (s *Service) PickProject() (string, error) {
 	if err != nil || dir == "" {
 		return dir, err
 	}
-	return s.host.SelectProject(dir)
+	return dir, nil
 }
 func (s *Service) PickContextFiles(session desktop.Session) ([]string, error) {
 	paths, err := s.app.Dialog.OpenFile().AttachToWindow(s.window).CanChooseFiles(true).CanChooseDirectories(false).
@@ -24,6 +24,13 @@ func (s *Service) PickContextFiles(session desktop.Session) ([]string, error) {
 	}
 	return desktop.FileReferences(session.Project, paths)
 }
+
+func (s *Service) ProjectAccess(path string) (desktop.ProjectAccess, error) {
+	return s.host.ProjectAccess(path)
+}
+func (s *Service) TrustedProjects() []string      { return s.host.TrustedProjects() }
+func (s *Service) TrustProject(path string) error { return s.host.TrustProject(path) }
+func (s *Service) RevokeTrust(path string) error  { return s.host.RevokeTrust(path) }
 
 func (s *Service) SelectProject(dir string) (string, error)       { return s.host.SelectProject(dir) }
 func (s *Service) Sessions(dir string) ([]desktop.Session, error) { return s.host.Sessions(dir) }

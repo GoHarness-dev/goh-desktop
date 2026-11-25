@@ -27,7 +27,7 @@ export async function checkAudit(
   report: (step: string, quit?: boolean) => Promise<void>,
   saved: () => Promise<void>,
 ) {
-  const [first, second, recoveryPath] = await Promise.all(config.projects.map(path => api.select(path)));
+  const [first, second, recoveryPath] = await Promise.all(config.projects.map(async path => { await api.trustProject((await api.projectAccess(path)).path); return api.select(path); }));
   const prompt = get<HTMLTextAreaElement>("prompt");
   const challenge = get("challenge");
   const draft = () => prompt.value;
@@ -80,6 +80,7 @@ export async function checkAudit(
   run("fixture write");
   await waitFor(() => !challenge.hidden && challenge.textContent!.includes("Review proposed edit"), "approval did not open");
   await rejects(api.saveProvider({ protocol: "" }), /finish active sessions/i);
+  await rejects(api.revokeTrust(first), /finish or cancel runs/i);
 
   await open(right);
   run("contents of the blocked draft");
@@ -150,9 +151,9 @@ export async function checkAudit(
 
   await saved();
   await report("audit-idle");
-  // Give the external process inspector time to observe the expired helpers
-  // while the desktop is still alive.
-  await new Promise(resolve => setTimeout(resolve, 18000));
+  // Allow the 15-second idle timer and 3-second shutdown grace to elapse
+  // with time for the external observer to sample before the desktop quits.
+  await new Promise(resolve => setTimeout(resolve, 23000));
   await open(recovery);
   await saved();
   const state = await api.workspace();

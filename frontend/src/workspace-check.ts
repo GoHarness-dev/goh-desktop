@@ -36,12 +36,25 @@ export async function checkWorkspace(
     throw new Error("workspace settings did not save");
   }
 
-  const first = await api.select(smoke.projects[0]);
-  const second = await api.select(smoke.projects[1]);
-  await choose(first);
+  const first = (await api.projectAccess(smoke.projects[0])).path;
+  const second = (await api.projectAccess(smoke.projects[1])).path;
+  let blocked = false;
+  try { await api.create(first); } catch (error) { blocked = String(error).includes("trust this folder"); }
+  if (!blocked) throw new Error("engine session creation was allowed before trust");
+  const trust = get<HTMLDialogElement>("trust-dialog");
+  const review = async (path: string, allow: boolean) => {
+    const selection = choose(path);
+    await waitFor(() => trust.open, "folder trust prompt did not open");
+    if (get("trust-path").textContent !== path) throw new Error("trust prompt omitted the selected path");
+    trust.querySelector<HTMLButtonElement>(allow ? '[value="confirm"]' : '[value="cancel"]')!.click();
+    await selection;
+  };
+  await review(first, false);
+  if ((await api.projectAccess(first)).trusted_root) throw new Error("declining a folder granted trust");
+  await review(first, true);
   get("welcome-terminal").click();
   await waitFor(() => terminalTabs().length === 1 && !!document.querySelector(".xterm"), "first terminal did not render");
-  await choose(second);
+  await review(second, true);
   get("terminal-add").click();
   await waitFor(() => terminalTabs().length === 2 && document.querySelectorAll(".xterm").length === 2, "second terminal did not render");
   get("terminal-split").click();
@@ -90,6 +103,7 @@ export async function checkWorkspace(
   if (!switchTerminal?.textContent?.includes("Switch to Build shell")) throw new Error("renamed terminal was missing from the command palette");
   switchTerminal.click();
 
+  if ((await api.projectAccess(first + "/common")).trusted_root !== first) throw new Error("folder trust was not inherited");
   const duplicateA = await api.select(first + "/common");
   const duplicateB = await api.select(second + "/common");
   await choose(second);
@@ -165,14 +179,14 @@ export async function checkWorkspace(
   run("fixture plan review");
   await waitFor(() => challenge.textContent!.includes("Review proposed plan"), "Plan handoff was not presented for review");
   if (!mode.disabled || !challenge.textContent!.includes("Inspect fixture files before editing.")) throw new Error("Plan preview or active mode lock was missing");
-  let blocked = false;
+  blocked = false;
   try { await api.smokeExportSession(created, "markdown", false); }
   catch (error) { blocked = String(error).includes("finish before exporting"); }
   if (!blocked) throw new Error("active-session export was allowed");
   [...challenge.querySelectorAll<HTMLButtonElement>("button")].find(control => control.textContent === "Continue in Plan")!.click();
   await waitFor(idle, "Plan did not finish after the manual review");
-  const refs = await api.smokeFileReferences(created, [second + "/context café.txt", second + "/supplement.txt"]);
-  if (refs.length !== 2 || refs[0] !== '@"context café.txt"') throw new Error("picker did not quote a space and Unicode filename");
+  const refs = await api.smokeFileReferences(created, [second + "/context café.txt", second + "/supplement.txt", second + "/context image.png"]);
+  if (refs.length !== 3 || refs[0] !== '@"context café.txt"') throw new Error("picker did not quote a space and Unicode filename");
   let outside = false;
   try { await api.smokeFileReferences(created, [first + "/context café.txt"]); }
   catch (error) { outside = String(error).includes("inside this session's project"); }
@@ -184,9 +198,9 @@ export async function checkWorkspace(
   insertReferences(created, refs);
   if (!prompt.value.includes(refs.join(" "))) throw new Error("the references were not inserted in the editable draft");
   get<HTMLFormElement>("composer").requestSubmit();
-  await waitFor(() => idle() && includesMessage("Context files received"), "scripted provider did not receive both attachments");
+  await waitFor(() => idle() && includesMessage("Context files received"), "scripted provider did not receive text and image context");
   const attachments = get("messages").querySelector(".message-attachments");
-  if (!attachments?.textContent?.includes("context café.txt") || !attachments.textContent.includes("supplement.txt") ||
+  if (!attachments?.textContent?.includes("context café.txt") || !attachments.textContent.includes("supplement.txt") || !attachments.textContent.includes("context image.png") ||
       get("messages").textContent?.includes("CONTEXT_FIXTURE_SECRET_MARKER")) {
     throw new Error("the engine's attachment event failed to update the correct prompt");
   }
@@ -234,5 +248,19 @@ export async function checkWorkspace(
   const close = document.querySelector<HTMLButtonElement>("#terminal-tabs .terminal-tab:last-child .icon-button")!;
   close.click();
   await waitFor(() => terminalTabs().length === 1 && !get("terminal-panes").classList.contains("split"), "closing a terminal did not collapse the split");
+  get("palette").click();
+  query.value = "revoke folder trust";
+  query.dispatchEvent(new Event("input"));
+  const revoke = [...get("palette-results").querySelectorAll<HTMLButtonElement>("button")].find(row => row.textContent?.includes(first));
+  if (!revoke) throw new Error("trusted folder missing from the palette");
+  revoke.click();
+  await waitFor(() => trust.open, "revoke confirmation did not open");
+  get("trust-confirm").click();
+  await waitFor(() => (get("alert").textContent ?? "").includes("Trust revoked"), "trust was not revoked");
+  const access = await api.projectAccess(first + "/common");
+  if (access.trusted_root) throw new Error("revoking trust did not remove inherited trust");
+  blocked = false;
+  try { await api.start(other, "fixture revoked"); } catch (error) { blocked = String(error).includes("trust this folder"); }
+  if (!blocked) throw new Error("a reopened run was allowed after revoking trust");
   return savedWorkspace;
 }

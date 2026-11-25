@@ -90,7 +90,7 @@ type Host struct {
 	shutdown               context.CancelFunc
 
 	mu                                   sync.Mutex
-	projects                             []string
+	projects, trusted                    []string
 	helpers                              map[string]*slot
 	runs                                 map[Session]*run
 	exports                              map[string]bool
@@ -117,6 +117,10 @@ func New(root, binary string, versions Versions, expected string, development bo
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		cancel()
 		return nil, fmt.Errorf("read recent projects: %w", err)
+	}
+	if err := h.loadTrust(); err != nil {
+		cancel()
+		return nil, fmt.Errorf("read trusted folders: %w", err)
 	}
 	return h, nil
 }
@@ -272,6 +276,10 @@ func (h *Host) acquire(project string, mode RunMode) (*helper, func(), error) {
 		h.mu.Unlock()
 		return nil, nil, errors.New("desktop is closing or changing settings")
 	}
+	if h.trustedRootLocked(project) == "" {
+		h.mu.Unlock()
+		return nil, nil, errProjectUntrusted
+	}
 	var current *slot
 	for path, s := range h.helpers {
 		if samePath(path, project) {
@@ -422,6 +430,9 @@ func (h *Host) Start(session Session, prompt string, acknowledge bool, mode RunM
 	defer h.mu.Unlock()
 	if h.closed || h.restarting || h.changingProvider {
 		return errors.New("desktop is closing or changing settings")
+	}
+	if h.trustedRootLocked(project) == "" {
+		return errProjectUntrusted
 	}
 	if h.exports[session.ID] {
 		return errors.New("wait for the session export to finish")

@@ -74,7 +74,7 @@
                 <textarea id="prompt" rows="2" placeholder="Message GoHarness"></textarea>
                 <button id="starter-prompt" class="starter-prompt quiet" type="button" hidden>Explain this project</button>
                 <div class="compose-actions">
-                  <button id="attach-files" class="icon-button" type="button" title="Attach project text files" aria-label="Attach project text files"><span data-icon="attach"></span></button>
+                  <button id="attach-files" class="icon-button" type="button" title="Attach project files or images" aria-label="Attach project files or images"><span data-icon="attach"></span></button>
                   <label for="agent-mode" class="sr-only">Agent mode</label>
                   <select id="agent-mode" aria-describedby="mode-description">
                     <option value="default">Configured agent</option>
@@ -125,6 +125,17 @@
     <span id="versions"></span><button id="updates" class="status-button">Updates</button>
   </footer>
 
+  <dialog id="trust-dialog" aria-labelledby="trust-title" aria-describedby="trust-copy">
+    <form method="dialog">
+      <div class="dialog-heading"><h2 id="trust-title"></h2></div>
+      <p id="trust-path" class="muted"></p>
+      <p id="trust-copy"></p>
+      <div class="button-row">
+        <button value="cancel" autofocus>Cancel</button>
+        <button id="trust-confirm" value="confirm" class="primary"></button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="run-dialog" aria-labelledby="run-title">
     <div class="dialog-heading"><h2 id="run-title">Run history</h2><button id="close-runs" class="icon-button" aria-label="Close run history"><span data-icon="close"></span></button></div>
     <p id="run-context" class="muted"></p>

@@ -10,13 +10,18 @@ import (
 	"strings"
 )
 
-const maxContextFiles = 5
+const (
+	maxContextFiles       = 5
+	maxContextImages      = 4
+	maxContextImageSize   = 5 << 20
+	maxContextImagesTotal = 8 << 20
+)
 
 // FileReferences converts native picker results into the engine's quoted
 // project-relative references. The engine decides what it can attach at run time.
 func FileReferences(project string, paths []string) ([]string, error) {
-	if len(paths) > maxContextFiles {
-		return nil, fmt.Errorf("choose up to %d files at a time", maxContextFiles)
+	if len(paths) > maxContextFiles+maxContextImages {
+		return nil, fmt.Errorf("choose up to %d text files and %d images", maxContextFiles, maxContextImages)
 	}
 	root, err := os.OpenRoot(project)
 	if err != nil {
@@ -24,6 +29,8 @@ func FileReferences(project string, paths []string) ([]string, error) {
 	}
 	defer root.Close()
 	var refs []string
+	var texts, images int
+	var imageBytes int64
 	for _, path := range paths {
 		rel, err := filepath.Rel(project, path)
 		if err != nil || !filepath.IsLocal(rel) {
@@ -33,13 +40,30 @@ func FileReferences(project string, paths []string) ([]string, error) {
 		if err != nil || !info.Mode().IsRegular() {
 			return nil, errors.New("choose regular files inside this session's project")
 		}
-		if info.Size() > 64<<10 {
-			return nil, fmt.Errorf("%s is larger than GoHarness's 64 KiB attachment limit", filepath.Base(rel))
-		}
 		ref := "@" + strconv.Quote(filepath.ToSlash(rel))
-		if !slices.Contains(refs, ref) {
-			refs = append(refs, ref)
+		if slices.Contains(refs, ref) {
+			continue
 		}
+		switch strings.ToLower(filepath.Ext(rel)) {
+		case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+			if info.Size() > maxContextImageSize {
+				return nil, fmt.Errorf("%s is larger than GoHarness's 5 MiB image limit", filepath.Base(rel))
+			}
+			images++
+			imageBytes += info.Size()
+		default:
+			if info.Size() > 64<<10 {
+				return nil, fmt.Errorf("%s is larger than GoHarness's 64 KiB text attachment limit", filepath.Base(rel))
+			}
+			texts++
+		}
+		refs = append(refs, ref)
+	}
+	if texts > maxContextFiles || images > maxContextImages {
+		return nil, fmt.Errorf("choose up to %d text files and %d images", maxContextFiles, maxContextImages)
+	}
+	if imageBytes > maxContextImagesTotal {
+		return nil, errors.New("choose images totaling no more than 8 MiB")
 	}
 	return refs, nil
 }

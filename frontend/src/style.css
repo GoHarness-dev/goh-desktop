@@ -291,3 +291,5 @@ dialog p { color: var(--muted); overflow-wrap: anywhere; margin-bottom: 8px; }
 .message-attachments li { display: flex; align-items: center; gap: .3rem; max-width: 100%; border: 1px solid var(--rule); border-radius: .3rem; padding: .16rem .4rem; font: .75rem var(--mono); }
 .message-attachments li span { overflow-wrap: anywhere; }
 .message-attachments svg { flex: none; width: 13px; height: 13px; color: var(--accent); }
+
+#trust-path { overflow-wrap: anywhere; user-select: text; }

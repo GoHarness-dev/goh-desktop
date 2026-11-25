@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -114,7 +115,7 @@ func (h *Host) History(session Session) (History, error) {
 		return history, err
 	}
 	defer root.Close()
-	file, reader, header, err := openJournal(root, session.ID)
+	file, _, header, err := openJournal(root, session.ID)
 	if err != nil {
 		return history, err
 	}
@@ -127,21 +128,30 @@ func (h *Host) History(session Session) (History, error) {
 		return history, err
 	}
 	const budget = 2 << 20
+	const maxRecord = 16 << 20 // engine journal record limit, including encoded images
+	start, complete := int64(0), true
 	if info.Size() > budget {
-		if _, err := file.Seek(info.Size()-budget, io.SeekStart); err != nil {
-			return history, err
+		start = info.Size() - budget
+		if boundary, ok := recentRecordStart(file, start, maxRecord); ok {
+			start = boundary
+		} else {
+			complete = false
 		}
-		reader.Reset(file)
+		history.Truncated = true
+	}
+	// Keep a fixed snapshot of the recent byte window, including one record
+	// crossing its start boundary. Concurrent appends belong to later reads.
+	reader := bufio.NewReaderSize(io.NewSectionReader(file, start, info.Size()-start), 16<<10)
+	if !complete {
 		for {
 			_, err := reader.ReadSlice('\n')
 			if !errors.Is(err, bufio.ErrBufferFull) {
 				break
 			}
 		}
-		history.Truncated = true
 	}
-	scanner := bufio.NewScanner(io.LimitReader(reader, budget))
-	scanner.Buffer(make([]byte, 16<<10), budget+1)
+	scanner := bufio.NewScanner(reader)
+	scanner.Buffer(make([]byte, 16<<10), maxRecord+1)
 	var context RunContext
 	for scanner.Scan() {
 		var record journalRecord
@@ -170,21 +180,50 @@ func (h *Host) History(session Session) (History, error) {
 		default:
 			continue
 		}
-		var msg Message
+		var msg struct {
+			Message
+			Images []struct {
+				Path string `json:"path"`
+			} `json:"images"`
+		}
 		if json.Unmarshal(record.Data, &msg) != nil || (msg.Role != "user" && msg.Role != "assistant" && msg.Role != "tool") || msg.Content == "" {
 			continue
 		}
 		if msg.Role == "user" {
 			msg.Content, msg.Files = displayUserContext(msg.Content)
+			for _, image := range msg.Images[:min(len(msg.Images), maxContextImages)] {
+				if image.Path != "" {
+					msg.Files = append(msg.Files, clip(image.Path, 4096))
+				}
+			}
 		}
 		msg.Content = clip(msg.Content, 8192)
-		history.Messages = append(history.Messages, msg)
+		history.Messages = append(history.Messages, msg.Message)
 		if len(history.Messages) > 150 {
 			history.Messages = history.Messages[1:]
 			history.Truncated = true
 		}
 	}
 	return history, scanner.Err()
+}
+
+// recentRecordStart locates the newline before offset without reading an
+// unbounded amount of history when a large image record crosses the cutoff.
+func recentRecordStart(file *os.File, offset, limit int64) (int64, bool) {
+	floor := max(int64(0), offset-limit)
+	var block [16 << 10]byte
+	for end := offset; end > floor; {
+		start := max(floor, end-int64(len(block)))
+		buf := block[:end-start]
+		if _, err := file.ReadAt(buf, start); err != nil {
+			return 0, false
+		}
+		if index := bytes.LastIndexByte(buf, '\n'); index >= 0 {
+			return start + int64(index) + 1, true
+		}
+		end = start
+	}
+	return 0, floor == 0
 }
 
 func clip(value string, n int) string {

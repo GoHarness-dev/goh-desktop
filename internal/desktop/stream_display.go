@@ -20,14 +20,18 @@ func displayEvent(event *Event) bool {
 		result.limitDisplay()
 		event.Data, _ = json.Marshal(result)
 		return true
-	case "files_attached":
+	case "files_attached", "images_attached":
 		var data struct {
 			Paths []string `json:"paths"`
 		}
 		if err := json.Unmarshal(event.Data, &data); err != nil {
 			return false
 		}
-		data.Paths = data.Paths[:min(len(data.Paths), maxContextFiles)]
+		limit := maxContextFiles
+		if event.Type == "images_attached" {
+			limit = maxContextImages
+		}
+		data.Paths = data.Paths[:min(len(data.Paths), limit)]
 		for i, path := range data.Paths {
 			data.Paths[i] = clip(path, 4096)
 		}

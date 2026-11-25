@@ -44,7 +44,10 @@ export async function runSmoke(config: Smoke, show: (line: string) => void) {
     await report("ready");
     if (config.mode === "measure") await new Promise(resolve => setTimeout(resolve, 500));
     await api.saveProvider({ protocol: "chat_completions", base_url: config.endpoint, model: "scripted" });
-    const selected = await Promise.all(config.projects.map(p => api.select(p)));
+    const selected = await Promise.all(config.projects.map(async path => {
+      await api.trustProject((await api.projectAccess(path)).path);
+      return api.select(path);
+    }));
     const [a, b] = await Promise.all(selected.map(p => api.create(p)));
     result.projects = selected;
     result.sessions = [a.id, b.id];

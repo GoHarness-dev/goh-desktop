@@ -58,3 +58,11 @@ These single samples used Desktop `0.1.6` and GoHarness `1.1.0`. The host is a 1
 | Ubuntu ARM64 | 8,518,512 | 728 ms | 670.21 MiB | 764.11 MiB |
 
 Both measured process trees were empty after exit. The previous [harness report](../reports/Desktop%20harness%20features.md#packaged-results) records standalone measurements for the same prebuilt engine and hosts.
+
+## Folder trust and image context in 0.1.7
+
+The workspace fixture now declines and accepts first-open trust, checks inherited trust for a subfolder, revokes a saved root from the command palette, and confirms that the revoked folder cannot start another run. Relaunch verifies that the trusted and revoked decisions persisted. The audit rejects revocation during an active run. Existing recent folders require confirmation when reopened. Journals remain available after the folder is trusted again.
+
+The workspace fixture sends an actual PNG alongside two text files using GoHarness `v1.1.0` and a scripted Chat Completions endpoint. It checks that the provider received image data and text context, and that the engine-confirmed filenames remain visible after the session reopens. A Go test covers a large image record crossing the bounded history window. The fixture supplies selected file paths to the same Go validation used by the native picker. Live vision models and native picker interaction were outside this pass.
+
+The packaged workspace, audit, and agent smoke fixtures passed on macOS ARM64 and Ubuntu 24.04 ARM64. Installers were also built for Ubuntu AMD64 and Windows AMD64 and ARM64. The Ubuntu AMD64 package passed an emulated version probe. These builds use the existing development packaging workflow.
