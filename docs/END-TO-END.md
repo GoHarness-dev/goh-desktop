@@ -74,3 +74,13 @@ The workspace fixture filters recent sessions in the selected project by renamed
 The export fixture uses GoHarness's own HTML transcript writer. It verifies that prompt markup is escaped, tool output is omitted by default, and the tool section is present when requested. The fixture checks the Desktop export controls and generated files. It supplies the destination through the development fixture bridge, since interactive Save dialogs are outside this pass.
 
 The workspace, audit, and agent smoke fixtures passed on macOS ARM64 and Ubuntu 24.04 ARM64. Ubuntu AMD64 passed an emulated package version probe. Windows AMD64 and ARM64 development installers cross-built.
+
+## Conversation formatting and find in 0.1.9
+
+Completed assistant replies render Markdown headings, emphasis, lists, code blocks, and tables. Streaming text stays plain until the reply completes. Raw HTML displays as text. Link labels and image descriptions also display as text, so reply content cannot trigger navigation or remote image loading. The engine keeps the Markdown source, and **Copy reply** copies the loaded source to the OS clipboard. [Markdown-it renderer](https://github.com/markdown-it/markdown-it)
+
+**Find in session** searches the currently loaded conversation and reports matching messages. Results include loaded tool output. Selecting a matching tool message expands its output. Use Enter or Shift+Enter to move between results and Escape to return focus to the composer.
+
+The packaged workspace fixture streams Markdown through the bundled engine, checks formatted and inert content, navigates two matching replies by keyboard and buttons, and verifies the formatting after reopening. It checks the native clipboard in the isolated Ubuntu display. On macOS and Windows it checks that the Copy action is present.
+
+The workspace, audit, and agent smoke fixtures passed on macOS ARM64 and Ubuntu 24.04 ARM64. Ubuntu AMD64 passed an emulated version probe. Windows AMD64 and ARM64 installers cross-built. The Windows runtime remains unverified for this increment.

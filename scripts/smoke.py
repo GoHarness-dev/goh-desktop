@@ -120,6 +120,17 @@ class ScriptedModel(BaseHTTPRequestHandler):
                 reply = next((m["content"] for m in messages[user+1:] if m["role"] == "tool"), "")
                 accepted = all(value in reply for value in ("Green", "Blue", "Custom shade"))
                 role["content"] = "All question answers received" if accepted else "Some answers missing"
+            elif "fixture formatted reply" in prompt:
+                heading = "First review" if prompt.endswith("one") else "Second review"
+                role["content"] = (
+                    f"## {heading}\n\n**Needle** review sample.\n\n"
+                    "- First item\n- Second item\n\n"
+                    "```js\nconst marker = '<fixture>';\n```\n\n"
+                    "| Key | Result |\n| --- | --- |\n| Check | Passed |\n\n"
+                    "[Reference label](https://example.invalid/) "
+                    "![Image label](https://example.invalid/image.png)\n\n"
+                    "<span>Literal HTML fixture</span>"
+                )
             elif "fixture provider follow-up" in prompt:
                 role["content"] = "Provider recovered"
             elif "fixture verify context" in prompt:

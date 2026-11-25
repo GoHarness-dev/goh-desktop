@@ -1,3 +1,4 @@
+import { Clipboard } from "@wailsio/runtime";
 import { api, type Session, type Smoke } from "./api";
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
@@ -218,6 +219,40 @@ export async function checkWorkspace(
     }
     await waitFor(idle, "verification run did not complete");
   }
+  for (const [variant, title] of [["one", "First review"], ["two", "Second review"]]) {
+    run("fixture formatted reply " + variant);
+    await waitFor(() => idle() && !![...get("messages").querySelectorAll("h2")].find(node => node.textContent === title),
+      "the completed reply did not render Markdown");
+  }
+  const formatted = [...get("messages").querySelectorAll<HTMLElement>(".markdown")].find(node => node.querySelector("h2")?.textContent === "Second review");
+  if (!formatted?.querySelector("strong") || !formatted.querySelector("ul li") ||
+      !formatted.querySelector("pre code.language-js") || !formatted.querySelector("table td") ||
+      formatted.querySelector("img, a, script, iframe") || !formatted.textContent?.includes("<span>Literal HTML fixture</span>") ||
+      !formatted.textContent.includes("Image label") || !formatted.textContent.includes("Reference label")) {
+    throw new Error("formatted reply rendered the wrong content or allowed active markup");
+  }
+  const copy = formatted.closest(".message")?.querySelector<HTMLButtonElement>('[aria-label="Copy reply"]');
+  if (!copy) throw new Error("completed reply did not offer Copy");
+  if (/Linux/.test(navigator.platform)) {
+    copy.click();
+    await waitFor(() => get("alert").textContent === "Reply copied.", "the app did not confirm the clipboard write");
+    const source = await Clipboard.Text();
+    if (!source?.startsWith("## Second review") || !source.includes("**Needle**")) throw new Error("Copy did not preserve the Markdown source");
+  }
+  document.dispatchEvent(new KeyboardEvent("keydown", { key:"f", metaKey:mac, ctrlKey:!mac }));
+  const queryInSession = get<HTMLInputElement>("session-query");
+  if (get("session-find").hidden || document.activeElement !== queryInSession) throw new Error("Find shortcut did not focus the transcript search");
+  queryInSession.value = "needle review";
+  queryInSession.dispatchEvent(new Event("input"));
+  const result = () => get("session-match").textContent;
+  const current = () => get("messages").querySelector(".find-current")?.textContent;
+  if (result() !== "1 of 2 messages" || !current()?.includes("First review")) throw new Error("Find missed the formatted match");
+  get("session-next").click();
+  if (result() !== "2 of 2 messages" || !current()?.includes("Second review")) throw new Error("Find Next did not reveal the second reply");
+  get("session-previous").click();
+  if (result() !== "1 of 2 messages") throw new Error("Find Previous did not return to the first reply");
+  queryInSession.dispatchEvent(new KeyboardEvent("keydown", { key:"Escape", bubbles:true }));
+  if (!get("session-find").hidden || current() || document.activeElement !== prompt) throw new Error("closing Find left a match selected or lost composer focus");
   get("run-details").click();
   const runText = get("run-list").textContent ?? "";
   if (!runText.includes("No changes") || !runText.includes("plan") || !runText.includes("build") ||

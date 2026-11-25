@@ -23,6 +23,7 @@ See [engine-version.txt](engine-version.txt) for the verified development engine
 | New terminal | Cmd+Shift+T | Ctrl+Shift+T |
 | Workspace settings | Cmd+, | Ctrl+, |
 | Send message | Cmd+Enter | Ctrl+Enter |
+| Find in the conversation | Cmd+F | Ctrl+F |
 | Find in the focused terminal | Cmd+F | Ctrl+Shift+F |
 | Copy or paste in a terminal | Cmd+C / Cmd+V | Ctrl+Shift+C / Ctrl+Shift+V |
 
@@ -37,6 +38,8 @@ When you open a folder, Desktop shows its full path and asks whether GoHarness c
 ## Find and reopen sessions
 
 Choose a project and use **Filter sessions** to find a recent session by its displayed title or ID. Click the preview icon beside a session to see an excerpt, run outcome when available, and the project path. **Open session** switches to that conversation.
+
+Completed replies render Markdown, including code blocks and tables. Use **Copy reply** to copy the loaded Markdown source. **Find in session** searches loaded messages, including collapsed tool output, with previous and next controls.
 
 ## Plan, verify, and export
 
@@ -64,20 +67,20 @@ On this workspace’s Mac, the upstream checkout already contains the required G
 
 ### Build and test a development package
 
-The following examples read the upstream tag from `engine-version.txt` and use `0.1.8` as a local development version.
+The following examples read the upstream tag from `engine-version.txt` and use `0.1.9` as a local development version.
 
 ```sh
 engine_tag="$(cat engine-version.txt)"
 
 # macOS universal
 python3 scripts/fetch-engine.py "$engine_tag" darwin-universal .cache/engine-mac
-python3 scripts/package.py --target darwin-universal --engine .cache/engine-mac --engine-tag "$engine_tag" --version 0.1.8 --output out/dev-mac
+python3 scripts/package.py --target darwin-universal --engine .cache/engine-mac --engine-tag "$engine_tag" --version 0.1.9 --output out/dev-mac
 python3 scripts/smoke.py out/dev-mac/goh-desktop-macos-universal.dmg --launcher --mode measure
 
 # Ubuntu 24.04 or later, use amd64 or arm64 to match the machine
 arch="$(dpkg --print-architecture)"
 python3 scripts/fetch-engine.py "$engine_tag" "linux-$arch" .cache/engine-linux
-python3 scripts/package.py --target "linux-$arch" --engine .cache/engine-linux --engine-tag "$engine_tag" --version 0.1.8 --output out/dev-linux
+python3 scripts/package.py --target "linux-$arch" --engine .cache/engine-linux --engine-tag "$engine_tag" --version 0.1.9 --output out/dev-linux
 sudo apt install "./out/dev-linux/goh-desktop-ubuntu-$arch.deb"
 xvfb-run -a dbus-run-session -- python3 scripts/smoke.py "out/dev-linux/goh-desktop-ubuntu-$arch.deb" --installed --launcher --mode measure
 ```
@@ -87,7 +90,7 @@ xvfb-run -a dbus-run-session -- python3 scripts/smoke.py "out/dev-linux/goh-desk
 $arch = "amd64"
 $engine_tag = (Get-Content engine-version.txt -Raw).Trim()
 python scripts/fetch-engine.py "$engine_tag" "windows-$arch" .cache/engine-windows
-python scripts/package.py --target "windows-$arch" --engine .cache/engine-windows --engine-tag "$engine_tag" --version 0.1.8 --output out/dev-windows
+python scripts/package.py --target "windows-$arch" --engine .cache/engine-windows --engine-tag "$engine_tag" --version 0.1.9 --output out/dev-windows
 python scripts/smoke.py "out/dev-windows/goh-desktop-windows-$arch-installer.exe"
 ```
 

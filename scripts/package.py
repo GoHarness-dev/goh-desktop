@@ -48,8 +48,14 @@ def dependency_licenses():
         licenses = [root / "LICENSE",*sorted((root / "licenses").glob("LICENSE*"))]
         for license in licenses:
             notices.append(dependency + " (" + license.name + ")\n" + license.read_text(encoding="utf-8"))
-    for dependency in ("@xterm/xterm","@xterm/addon-fit","@xterm/addon-search","@fontsource/barlow","@fontsource/barlow-condensed"):
-        license = ROOT / "frontend/node_modules" / dependency / "LICENSE"
+    frontend_licenses = {
+        "@xterm/xterm":"LICENSE", "@xterm/addon-fit":"LICENSE", "@xterm/addon-search":"LICENSE",
+        "@fontsource/barlow":"LICENSE", "@fontsource/barlow-condensed":"LICENSE",
+        "markdown-it":"LICENSE", "mdurl":"LICENSE", "argparse":"LICENSE", "entities":"LICENSE",
+        "uc.micro":"LICENSE.txt", "linkify-it":"LICENSE", "punycode.js":"LICENSE-MIT.txt",
+    }
+    for dependency, filename in frontend_licenses.items():
+        license = ROOT / "frontend/node_modules" / dependency / filename
         notices.append(dependency + "\n" + license.read_text(encoding="utf-8"))
     return "\n\n".join(notices)
 

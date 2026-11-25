@@ -59,6 +59,7 @@
           </div>
           <div class="session-tools">
             <div id="run-status" class="status" role="status"></div>
+            <button id="find-session" class="icon-button" title="Find in session" aria-label="Find in session" aria-controls="session-find" aria-expanded="false"><span data-icon="search"></span></button>
             <button id="run-details" class="icon-button" title="Run history" aria-label="Run history" aria-haspopup="dialog"><span data-icon="history"></span></button>
             <button id="session-export" class="icon-button" title="Export session" aria-label="Export session" aria-haspopup="dialog"><span data-icon="download"></span></button>
             <button id="rename-session" class="icon-button" title="Rename session" aria-label="Rename session"><span data-icon="edit"></span></button>
@@ -67,6 +68,13 @@
         </header>
         <div id="session-body" class="session-body">
           <div class="conversation">
+            <div id="session-find" class="session-find" role="search" aria-label="Find in session" hidden>
+              <input id="session-query" type="search" aria-label="Find in loaded messages" placeholder="Find in loaded messages">
+              <span id="session-match" class="muted" role="status"></span>
+              <button id="session-previous" class="icon-button" type="button" aria-label="Previous matching message" title="Previous match"><span data-icon="up"></span></button>
+              <button id="session-next" class="icon-button" type="button" aria-label="Next matching message" title="Next match"><span data-icon="down"></span></button>
+              <button id="close-session-find" class="icon-button" type="button" aria-label="Close session search" title="Close search"><span data-icon="close"></span></button>
+            </div>
             <div id="messages" class="messages" role="log" aria-label="Conversation"></div>
             <section id="challenge" class="challenge" aria-label="Engine input" tabindex="-1" hidden></section>
             <form id="composer" class="composer">

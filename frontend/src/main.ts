@@ -1,3 +1,6 @@
+import { Clipboard } from "@wailsio/runtime";
+import { renderReply } from "./markdown";
+import { TranscriptFind } from "./transcript-find";
 import { api, onAuthURL, onCommand, onFrames, type Challenge, type EngineEvent, type Frame, type Reply, type RunContext, type RunMode, type RunSummary, type ExportFormat, type Session, type Workspace } from "./api";
 import { runSmoke } from "./smoke";
 import { icon } from "./icons";
@@ -67,6 +70,11 @@ let previousTab = "";
 let navigationKey = "";
 const prompt = get<HTMLTextAreaElement>("prompt");
 const transcript = get("messages");
+const findSession = new TranscriptFind(
+  transcript, get("session-find"), get<HTMLInputElement>("session-query"), get("session-match"),
+  get<HTMLButtonElement>("session-previous"), get<HTMLButtonElement>("session-next"),
+  get<HTMLButtonElement>("find-session"), get<HTMLButtonElement>("close-session-find"), () => prompt.focus(),
+);
 const agentMode = get<HTMLSelectElement>("agent-mode");
 const modeHelp: Record<RunMode, string> = {
   default: "Use the agent configured in GoHarness.",
@@ -265,6 +273,7 @@ function closeTab(tab: Tab) {
 }
 
 function setActive(id: string) {
+  if (active !== id) findSession.close();
   active = id;
   const tab = tabs.get(id);
   if (tab && project !== tab.session.project) {
@@ -497,25 +506,43 @@ function drawSession() {
     get("messages").dataset.empty = tab.loading ? "Loading conversation…" : "Start the conversation with a message.";
   } else delete get("messages").dataset.empty;
   const entries = tab.partial ? [...tab.entries, { role: "assistant", text: tab.partial }] : tab.entries;
+  let transcriptChanged = switching;
   // Keep existing nodes and update only entries that changed.
   for (const [index, e] of entries.entries()) {
     const current = transcript.children[index] as HTMLElement | undefined;
     const label = e.label ?? (e.role === "user" ? "You" : e.role === "assistant" ? "GoHarness" : e.role === "tool" ? "Tool output" : "");
     const files = JSON.stringify(e.files ?? []);
+    const formatted = e.role === "assistant" && index < tab.entries.length;
+    const format = formatted ? "markdown" : "plain";
     if (current?.dataset.role === e.role && current.dataset.label === label &&
-        current.dataset.content === e.text && current.dataset.files === files) continue;
+        current.dataset.content === e.text && current.dataset.files === files && current.dataset.format === format) continue;
+    transcriptChanged = true;
     const row = element("article", "", "message " + e.role);
     row.dataset.role = e.role;
     row.dataset.label = label;
     row.dataset.content = e.text;
     row.dataset.files = files;
+    row.dataset.format = format;
     if (e.role === "tool") {
       const details = element("details");
       details.append(element("summary", label),element("pre",e.text));
       row.append(details);
     } else {
-      if (label) row.append(element("small", label));
-      row.append(element("div", e.text, "message-text"));
+      const body = element("div", "", "message-text");
+      if (formatted) {
+        const header = element("div", "", "reply-heading");
+        const copy = iconButton("Copy reply", "copy", action(async () => {
+          await Clipboard.SetText(e.text);
+          announce("Reply copied.");
+        }));
+        header.append(element("small", label), copy);
+        row.append(header);
+        renderReply(body, e.text);
+      } else {
+        if (label) row.append(element("small", label));
+        body.textContent = e.text;
+      }
+      row.append(body);
       if (e.files?.length) {
         const attachments = element("ul", "", "message-attachments");
         attachments.setAttribute("aria-label", "Attached project files");
@@ -529,7 +556,11 @@ function drawSession() {
     }
     if (current) current.replaceWith(row); else transcript.append(row);
   }
-  while (transcript.children.length > entries.length) transcript.lastElementChild!.remove();
+  while (transcript.children.length > entries.length) {
+    transcript.lastElementChild!.remove();
+    transcriptChanged = true;
+  }
+  if (transcriptChanged) findSession.update();
   if (nearBottom || switching) transcript.scrollTop = transcript.scrollHeight;
   const agents = [...tab.children.entries()].map(([id, child]) => {
     const row = element("div", "", "agent");
@@ -1195,6 +1226,7 @@ function getCommands(): Command[] {
   if (waitingTabs().length) candidates.push({label:"Review sessions needing input",glyph:"alert",run:showAttention});
   if (tabs.has(active)) {
     candidates.push({label:"Attach project files…",glyph:"attach",run:attachFiles});
+    candidates.push({label:"Find in session", detail:modifier + " + F", glyph:"search", run:() => findSession.open()});
     candidates.push({label:"View run history",glyph:"history",run:showRunHistory});
     if (!get<HTMLButtonElement>("session-export").disabled) {
       candidates.push({label:"Export current session…",glyph:"download",run:showExport});
@@ -1295,7 +1327,10 @@ document.addEventListener("keydown", event => {
   if (paletteKey) command = showPalette;
   if (key === "o" && !event.shiftKey) command = pick;
   if (key === "t" && event.shiftKey) command = openTerminal;
-  if (key === "f" && terminalDock && (inTerminal || event.target === get("terminal-query"))) command = () => terminalDock?.find();
+  if (key === "f") {
+    if (terminalDock && (inTerminal || event.target === get("terminal-query"))) command = () => terminalDock?.find();
+    else if (!event.shiftKey && active) command = () => findSession.open();
+  }
   if (key === "," && !event.shiftKey) command = showSettings;
   if (!command) return;
   event.preventDefault();
@@ -1368,6 +1403,9 @@ void action(async () => {
           throw new Error("the app did not restore the engine run evidence and selected mode");
         }
         get("close-runs").click();
+        if (![...get("messages").querySelectorAll(".markdown h2")].some(node => node.textContent === "Second review")) {
+          throw new Error("reopened conversation lost Markdown formatting");
+        }
         const attached = get("messages").querySelector(".message-attachments");
         if (!attached?.textContent?.includes("context café.txt") || !attached.textContent.includes("context image.png") || get("messages").textContent?.includes("CONTEXT_FIXTURE_SECRET_MARKER")) {
           throw new Error("restored history lost the attachment label or displayed its full contents");
