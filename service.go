@@ -35,6 +35,9 @@ func (s *Service) RevokeTrust(path string) error  { return s.host.RevokeTrust(pa
 func (s *Service) SelectProject(dir string) (string, error)       { return s.host.SelectProject(dir) }
 func (s *Service) Sessions(dir string) ([]desktop.Session, error) { return s.host.Sessions(dir) }
 func (s *Service) Create(dir string) (desktop.Session, error)     { return s.host.Create(dir) }
+func (s *Service) Preview(session desktop.Session) (desktop.SessionPreview, error) {
+	return s.host.Preview(session)
+}
 func (s *Service) History(session desktop.Session) (desktop.History, error) {
 	return s.host.History(session)
 }
@@ -75,14 +78,19 @@ func (s *Service) ResizeTerminal(id string, cols, rows int) error {
 func (s *Service) CloseTerminal(id string) error { return s.terminals.Close(id) }
 
 func (s *Service) ExportSession(session desktop.Session, format string, includeTools bool) (string, error) {
-	filename := "goh-session.md"
-	pattern := "*.md"
-	title := "Markdown transcript"
-	if format == "json" {
-		filename, pattern, title = "goh-session.json", "*.json", "GoHarness session archive"
+	var extension, title string
+	switch format {
+	case "markdown":
+		extension, title = "md", "Markdown transcript"
+	case "html":
+		extension, title = "html", "HTML transcript"
+	case "json":
+		extension, title = "json", "GoHarness session archive"
+	default:
+		return "", errors.New("choose Markdown, HTML, or a portable GoHarness archive")
 	}
-	path, err := s.app.Dialog.SaveFile().AttachToWindow(s.window).SetFilename(filename).
-		AddFilter(title, pattern).SetButtonText("Export").PromptForSingleSelection()
+	path, err := s.app.Dialog.SaveFile().AttachToWindow(s.window).SetFilename("goh-session."+extension).
+		AddFilter(title, "*."+extension).SetButtonText("Export").PromptForSingleSelection()
 	if err != nil || path == "" {
 		return path, err
 	}

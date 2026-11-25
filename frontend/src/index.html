@@ -28,6 +28,7 @@
       <nav id="projects" aria-label="Open and recent projects"></nav>
       <section id="project-sessions" hidden>
         <div class="section-title"><span>Sessions</span><button id="create" class="icon-button" title="New session" aria-label="New session"><span data-icon="plus"></span></button></div>
+        <label class="project-search"><span data-icon="search"></span><input id="session-filter" type="search" placeholder="Filter sessions" aria-label="Filter sessions by title or ID"></label>
         <div id="existing"></div>
       </section>
     </aside>
@@ -141,6 +142,13 @@
     <p id="run-context" class="muted"></p>
     <div id="run-list" class="run-list"></div>
   </dialog>
+  <dialog id="preview-dialog" aria-labelledby="preview-title">
+    <div class="dialog-heading"><h2 id="preview-title">Session preview</h2><button id="close-preview" class="icon-button" aria-label="Close session preview"><span data-icon="close"></span></button></div>
+    <p id="preview-project" class="muted"></p>
+    <p id="preview-status" role="status"></p>
+    <div id="preview-messages"></div>
+    <div class="button-row"><button id="open-preview" type="button" class="primary">Open session</button></div>
+  </dialog>
   <dialog id="export-dialog" aria-labelledby="export-title">
     <form id="export-form">
       <div class="dialog-heading"><h2 id="export-title">Export session</h2><button id="close-export" type="button" class="icon-button" aria-label="Close export"><span data-icon="close"></span></button></div>
@@ -148,6 +156,7 @@
       <label for="export-format">Format</label>
       <select id="export-format">
         <option value="markdown">Markdown transcript (.md)</option>
+        <option value="html">HTML transcript (.html)</option>
         <option value="json">Portable GoHarness archive (.json)</option>
       </select>
       <label id="export-tools-option" class="export-option"><input id="export-tools" type="checkbox"> Include tool output</label>

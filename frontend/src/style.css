@@ -293,3 +293,9 @@ dialog p { color: var(--muted); overflow-wrap: anywhere; margin-bottom: 8px; }
 .message-attachments svg { flex: none; width: 13px; height: 13px; color: var(--accent); }
 
 #trust-path { overflow-wrap: anywhere; user-select: text; }
+
+
+.session-row { display: flex; align-items: center; min-width: 0; }
+.session-row .session-item { flex: 1; width: auto; }
+.session-row .icon-button { width: 27px; height: 27px; }
+#preview-project, #preview-status, #preview-messages .message-text { overflow-wrap: anywhere; }

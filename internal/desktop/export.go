@@ -15,8 +15,14 @@ func (h *Host) Export(session Session, format string, includeTools bool, destina
 	if !filepath.IsAbs(destination) {
 		return errors.New("choose an absolute export destination")
 	}
-	if format != "markdown" && format != "json" || includeTools && format != "markdown" {
-		return errors.New("choose Markdown or a portable GoHarness archive")
+	switch format {
+	case "markdown", "html":
+	case "json":
+		if includeTools {
+			return errors.New("including tool output is an option for Markdown and HTML transcripts")
+		}
+	default:
+		return errors.New("choose Markdown, HTML, or a portable GoHarness archive")
 	}
 	root, err := os.OpenRoot(h.sessions)
 	if err != nil {

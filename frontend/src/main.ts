@@ -47,6 +47,8 @@ let creatingSession = false;
 let pendingSessionProject = "";
 let saved = Promise.resolve();
 let filter = "";
+let sessionFilter = "";
+let sessionFilterProject = "";
 let terminalDock: TerminalDock | undefined;
 let terminalLoading: Promise<TerminalDock> | undefined;
 const mac = /Mac/.test(navigator.platform);
@@ -177,7 +179,11 @@ function togglePin(path: string) {
 }
 
 function drawNavigation() {
-  const key = JSON.stringify([projects, project, sessions, active, filter, prefs.pins, prefs.names,
+  if (sessionFilterProject !== project) {
+    sessionFilterProject = project;
+    sessionFilter = get<HTMLInputElement>("session-filter").value = "";
+  }
+  const key = JSON.stringify([projects, project, sessions, active, filter, sessionFilter, prefs.pins, prefs.names,
     [...tabs.values()].map(tab => [tab.session.id, tab.running, tab.input?.id, !!tab.recovery])]);
   if (key === navigationKey) return;
   navigationKey = key;
@@ -206,15 +212,25 @@ function drawNavigation() {
   });
   get("projects").replaceChildren(...(projectItems.length ? projectItems : [element("p",filter ? "No matching projects" : "No recent projects","muted sidebar-empty")]));
   get("project-sessions").hidden = !project;
-  get("existing").replaceChildren(...sessions.map(item => {
+  const matches = sessions.filter(item => {
+    const label = (sessionLabel(item) + " " + item.id).toLocaleLowerCase();
+    return sessionFilter.split(/\s+/).every(part => label.includes(part));
+  });
+  get("existing").replaceChildren(...matches.map(item => {
     const b = button("", action(() => open(item)), "session-item");
     b.append(icon("session"), element("span",sessionLabel(item),"item-title"));
     if (tabs.get(item.id)?.input) b.append(element("span","","attention-dot"));
     b.title = sessionLabel(item);
     b.setAttribute("aria-current", String(active === item.id));
-    return b;
+    const preview = iconButton("Preview " + sessionLabel(item), "preview", () => void showPreview(item));
+    preview.setAttribute("aria-haspopup", "dialog");
+    const row = element("div", "", "session-row");
+    row.append(b, preview);
+    return row;
   }));
-  if (project && !sessions.length) get("existing").append(element("p","No sessions yet","muted sidebar-empty"));
+  if (project && !matches.length) {
+    get("existing").append(element("p", sessions.length ? "No matching sessions" : "No sessions yet", "muted sidebar-empty"));
+  }
   get("tab-bar").hidden = !tabs.size && !project;
   get("tabs").replaceChildren(...Array.from(tabs.values(), tab => {
     const selected = active === tab.session.id;
@@ -676,6 +692,10 @@ get<HTMLInputElement>("project-filter").oninput = event => {
   filter = (event.target as HTMLInputElement).value.trim().toLocaleLowerCase();
   drawNavigation();
 };
+get<HTMLInputElement>("session-filter").oninput = event => {
+  sessionFilter = (event.target as HTMLInputElement).value.trim().toLocaleLowerCase();
+  drawNavigation();
+};
 get<HTMLFormElement>("composer").onsubmit = event => {
   event.preventDefault();
   const tab = tabs.get(active);
@@ -1004,6 +1024,48 @@ function showRunHistory() {
 get("run-details").onclick = showRunHistory;
 get("close-runs").onclick = () => runDialog.close();
 
+const previewDialog = get<HTMLDialogElement>("preview-dialog");
+const previewMessages = get("preview-messages");
+const previewStatus = get("preview-status");
+const openPreview = get<HTMLButtonElement>("open-preview");
+let previewRequest = 0;
+
+async function showPreview(session: Session) {
+  const request = ++previewRequest;
+  get("preview-title").textContent = sessionLabel(session);
+  get("preview-project").textContent = session.project;
+  previewStatus.textContent = "Loading preview…";
+  previewMessages.replaceChildren();
+  openPreview.onclick = action(async () => {
+    previewDialog.close();
+    await open(session);
+  });
+  if (!previewDialog.open) previewDialog.showModal();
+  try {
+    const preview = await api.preview(session);
+    if (!previewDialog.open || request !== previewRequest) return;
+    const title = prefs.names[session.id] || preview.title || sessionLabel(session);
+    get("preview-title").textContent = title;
+    const modified = new Date(preview.modified);
+    const updated = Number.isNaN(modified.getTime()) ? "" : "Updated " + modified.toLocaleString();
+    previewStatus.textContent = [preview.status ? runLabel(preview) : "", updated].filter(Boolean).join(" · ");
+    for (const [label, text] of [["You", preview.user], ["GoHarness", preview.assistant]]) {
+      if (!text) continue;
+      const excerpt = element("article", "", "message");
+      excerpt.append(element("small", label), element("div", text, "message-text"));
+      previewMessages.append(excerpt);
+    }
+    if (preview.limited) {
+      previewMessages.append(element("p", "Showing a limited excerpt. Open the session to read recent messages.", "muted"));
+    } else if (!previewMessages.childElementCount) {
+      previewMessages.append(element("p", "This session has no messages yet.", "muted"));
+    }
+  } catch (error) {
+    if (previewDialog.open && request === previewRequest) previewStatus.textContent = errorText(error);
+  }
+}
+get("close-preview").onclick = () => previewDialog.close();
+
 const exportDialog = get<HTMLDialogElement>("export-dialog");
 const exportFormat = get<HTMLSelectElement>("export-format");
 const exportTools = get<HTMLInputElement>("export-tools");
@@ -1011,11 +1073,13 @@ const exportConfirm = get<HTMLButtonElement>("export-confirm");
 let exporting: Session | undefined;
 
 function updateExportOptions() {
-  const markdown = exportFormat.value === "markdown";
-  get("export-tools-option").hidden = !markdown;
-  get("export-format-help").textContent = markdown
-    ? "A readable copy of the conversation."
-    : "Includes tool records for importing into GoHarness.";
+  const help: Record<ExportFormat, string> = {
+    markdown: "A readable copy of the conversation.",
+    html: "A formatted transcript you can open in a browser.",
+    json: "Includes tool records for importing into GoHarness.",
+  };
+  get("export-tools-option").hidden = exportFormat.value === "json";
+  get("export-format-help").textContent = help[exportFormat.value as ExportFormat];
 }
 
 function showExport() {
@@ -1036,7 +1100,7 @@ get<HTMLFormElement>("export-form").onsubmit = event => {
   if (!exporting || exportConfirm.disabled) return;
   const session = exporting;
   const format = exportFormat.value as ExportFormat;
-  const includeTools = format === "markdown" && exportTools.checked;
+  const includeTools = format !== "json" && exportTools.checked;
   const error = get("export-error");
   error.hidden = true;
   exportConfirm.disabled = true;
@@ -1139,6 +1203,10 @@ function getCommands(): Command[] {
     candidates.push({label:"Close current session tab",glyph:"close",run:() => closeTab(tabs.get(active)!)});
   }
   if (project) {
+    candidates.push({label:"Filter sessions in this project",glyph:"search",run:() => {
+      if (!prefs.sidebar) sidebar();
+      get("session-filter").focus();
+    }});
     candidates.push({label:prefs.pins.includes(project) ? "Unpin current project" : "Pin current project",glyph:"pin",run:() => togglePin(project)});
     candidates.push({label:"Remove current project from recents",glyph:"close",run:forget});
   }

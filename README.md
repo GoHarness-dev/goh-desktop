@@ -34,12 +34,16 @@ Two GoHarness runs can be active across separate projects or Git worktrees. Two 
 
 When you open a folder, Desktop shows its full path and asks whether GoHarness can use it as project context. Trust applies to the folder and its subfolders. Tool actions continue to follow GoHarness permissions. Existing recent folders ask once when you reopen them. Use **Revoke folder trust** in the command palette to review and revoke a saved entry. Finish or cancel any affected agent runs first. Revocation keeps journals and stops idle helpers that lose trust.
 
+## Find and reopen sessions
+
+Choose a project and use **Filter sessions** to find a recent session by its displayed title or ID. Click the preview icon beside a session to see an excerpt, run outcome when available, and the project path. **Open session** switches to that conversation.
+
 ## Plan, verify, and export
 
 - Use the paperclip beside the composer or **Attach project files…** in the command palette. The picker inserts editable GoHarness `@` references for text files and PNG, JPEG, GIF, or WebP images inside the session’s project. When you send the message, GoHarness reads eligible files under its existing rules and sends their contents to the configured provider. Image input requires a compatible model. The conversation shows the confirmed filenames and session archives can include file contents.
 - Choose **Plan** beside Send to investigate with GoHarness’s read-only project tools. When ready to implement, finish the run, choose **Build**, and send a follow-up in the same session. **Configured agent** uses your GoHarness settings. The selection is saved per session.
 - Open **Run history** from the session header or command palette to see recent outcomes and the checks GoHarness recorded. A finished run can have unverified changes. When the engine records a check, its command, result, and available details appear in the run history.
-- Use **Export session** from the session header or command palette once the run ends. Markdown omits tool output by default. The portable JSON archive can be imported by GoHarness. Choose a new filename in the native Save dialog and review the output before sharing it.
+- Use **Export session** from the session header or command palette once the run ends. Choose a Markdown or HTML transcript, or a portable JSON archive. Transcripts omit tool output by default. The portable JSON archive can be imported by GoHarness. Choose a new filename in the native Save dialog and review the output before sharing it.
 
 The [harness feature report](reports/Desktop%20harness%20features.md) and the [project context and branding report](reports/Project%20context%20and%20branding.md) cover the design choices, engine interfaces, and packaged tests.
 
@@ -60,20 +64,20 @@ On this workspace’s Mac, the upstream checkout already contains the required G
 
 ### Build and test a development package
 
-The following examples read the upstream tag from `engine-version.txt` and use `0.1.7` as a local development version.
+The following examples read the upstream tag from `engine-version.txt` and use `0.1.8` as a local development version.
 
 ```sh
 engine_tag="$(cat engine-version.txt)"
 
 # macOS universal
 python3 scripts/fetch-engine.py "$engine_tag" darwin-universal .cache/engine-mac
-python3 scripts/package.py --target darwin-universal --engine .cache/engine-mac --engine-tag "$engine_tag" --version 0.1.7 --output out/dev-mac
+python3 scripts/package.py --target darwin-universal --engine .cache/engine-mac --engine-tag "$engine_tag" --version 0.1.8 --output out/dev-mac
 python3 scripts/smoke.py out/dev-mac/goh-desktop-macos-universal.dmg --launcher --mode measure
 
 # Ubuntu 24.04 or later, use amd64 or arm64 to match the machine
 arch="$(dpkg --print-architecture)"
 python3 scripts/fetch-engine.py "$engine_tag" "linux-$arch" .cache/engine-linux
-python3 scripts/package.py --target "linux-$arch" --engine .cache/engine-linux --engine-tag "$engine_tag" --version 0.1.7 --output out/dev-linux
+python3 scripts/package.py --target "linux-$arch" --engine .cache/engine-linux --engine-tag "$engine_tag" --version 0.1.8 --output out/dev-linux
 sudo apt install "./out/dev-linux/goh-desktop-ubuntu-$arch.deb"
 xvfb-run -a dbus-run-session -- python3 scripts/smoke.py "out/dev-linux/goh-desktop-ubuntu-$arch.deb" --installed --launcher --mode measure
 ```
@@ -83,7 +87,7 @@ xvfb-run -a dbus-run-session -- python3 scripts/smoke.py "out/dev-linux/goh-desk
 $arch = "amd64"
 $engine_tag = (Get-Content engine-version.txt -Raw).Trim()
 python scripts/fetch-engine.py "$engine_tag" "windows-$arch" .cache/engine-windows
-python scripts/package.py --target "windows-$arch" --engine .cache/engine-windows --engine-tag "$engine_tag" --version 0.1.7 --output out/dev-windows
+python scripts/package.py --target "windows-$arch" --engine .cache/engine-windows --engine-tag "$engine_tag" --version 0.1.8 --output out/dev-windows
 python scripts/smoke.py "out/dev-windows/goh-desktop-windows-$arch-installer.exe"
 ```
 

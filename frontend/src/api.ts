@@ -8,7 +8,9 @@ export type RunSummary = RunContext & {
   run_id?: string; operation?: string; status?: string; outcome?: string; duration_ms?: number; time?: number;
   verification_detail?: { change_tracking?: string; evidence?: CheckEvidence };
 };
-export type ExportFormat = "markdown" | "json";
+export type ExportFormat = "markdown" | "html" | "json";
+export type SessionPreview = Session & { title: string; user?: string; assistant?: string;
+  status?: string; outcome?: string; modified: string; limited: boolean };
 export type Workspace = { project: string; pins: string[]; tabs: Session[]; active: string; names: Record<string,string>; modes: Record<string,RunMode>;
   theme: string; density: string; font_size: number; terminal_size: number; shell: string; sidebar: boolean; activity: boolean; restore: boolean };
 export type Shell = { id: string; name: string };
@@ -55,6 +57,7 @@ export const api = {
   select: (path: string) => call<string>("SelectProject", path),
   sessions: (path: string) => call<Session[]>("Sessions", path),
   create: (path: string) => call<Session>("Create", path),
+  preview: (session: Session) => call<SessionPreview>("Preview", session),
   history: (session: Session) => call<History>("History", session),
   start: (session: Session, prompt: string, acknowledge = false, mode: RunMode = "default") => call<void>("Start", session, prompt, acknowledge, mode),
   exportSession: (session: Session, format: ExportFormat, includeTools: boolean) => call<string>("ExportSession", session, format, includeTools),

@@ -66,3 +66,11 @@ The workspace fixture now declines and accepts first-open trust, checks inherite
 The workspace fixture sends an actual PNG alongside two text files using GoHarness `v1.1.0` and a scripted Chat Completions endpoint. It checks that the provider received image data and text context, and that the engine-confirmed filenames remain visible after the session reopens. A Go test covers a large image record crossing the bounded history window. The fixture supplies selected file paths to the same Go validation used by the native picker. Live vision models and native picker interaction were outside this pass.
 
 The packaged workspace, audit, and agent smoke fixtures passed on macOS ARM64 and Ubuntu 24.04 ARM64. Installers were also built for Ubuntu AMD64 and Windows AMD64 and ARM64. The Ubuntu AMD64 package passed an emulated version probe. These builds use the existing development packaging workflow.
+
+## Session search, previews, and HTML export in 0.1.8
+
+The workspace fixture filters recent sessions in the selected project by renamed title and ID. It opens an engine preview while another conversation is selected, verifies the full project path, rejects a mismatched session and project, and opens the selected session from the preview. The host calls the bundled `goh sessions preview` on demand. This uses a bounded journal excerpt and does not start an engine helper.
+
+The export fixture uses GoHarness's own HTML transcript writer. It verifies that prompt markup is escaped, tool output is omitted by default, and the tool section is present when requested. The fixture checks the Desktop export controls and generated files. It supplies the destination through the development fixture bridge, since interactive Save dialogs are outside this pass.
+
+The workspace, audit, and agent smoke fixtures passed on macOS ARM64 and Ubuntu 24.04 ARM64. Ubuntu AMD64 passed an emulated package version probe. Windows AMD64 and ARM64 development installers cross-built.

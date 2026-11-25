@@ -409,6 +409,10 @@ def main():
                 archive = json.loads((root / "session-test.json").read_text(encoding="utf-8"))
                 assert archive["format"] == "independent-harness/session" and archive["source_session_id"] == results["session"], "invalid session archive"
                 assert any(record["type"] == "message" and record["data"]["role"] == "tool" for record in archive["records"]), "archive lost tool records"
+                html = (root / "session-test.html").read_text(encoding="utf-8")
+                html_tools = (root / "session-test-tools.html").read_text(encoding="utf-8")
+                assert "Build tools available" in html and "&lt;desktop-preview-fixture&gt;" in html, "HTML export did not escape the fixture prompt"
+                assert "<h2>Tool result</h2>" not in html and "<h2>Tool result</h2>" in html_tools, "HTML export did not honor the tool output option"
                 results["exports_checked"] = True
         except Exception:
             log_path = root / "desktop.log"

@@ -207,7 +207,7 @@ export async function checkWorkspace(
   run("fixture inspect tools");
   await waitFor(() => idle() && includesMessage("Plan tools only"), "engine did not restrict Plan tools");
   changeMode("build");
-  run("fixture inspect tools");
+  run("fixture inspect tools <desktop-preview-fixture>");
   await waitFor(() => idle() && includesMessage("Build tools available"), "engine did not offer Build tools on the same session");
   const posix = !/Win/.test(navigator.platform);
   if (posix) {
@@ -225,15 +225,49 @@ export async function checkWorkspace(
     throw new Error("run history did not show the engine's outcomes and evidence: " + runText);
   }
   get("close-runs").click();
+  get("create").click();
+  await waitFor(() => get("session-name").textContent !== "Review project" && !get<HTMLButtonElement>("send").disabled,
+    "could not create another session for the preview fixture");
+  const filter = get<HTMLInputElement>("session-filter");
+  const searchSessions = (term: string) => {
+    filter.value = term;
+    filter.dispatchEvent(new Event("input"));
+  };
+  searchSessions("missing session title");
+  if (!get("existing").textContent?.includes("No matching sessions")) throw new Error("session filter did not show an empty result");
+  searchSessions(created.id.slice(-8));
+  if (!get("existing").textContent?.includes("Review project")) throw new Error("session filter did not match an ID");
+  searchSessions("PROJECT review");
+  const matches = get("existing").querySelectorAll<HTMLButtonElement>('[aria-haspopup="dialog"]');
+  if (matches.length !== 1) throw new Error("session filter did not match the renamed title");
+  matches[0].click();
+  const preview = get<HTMLDialogElement>("preview-dialog");
+  await waitFor(() => preview.open && get("preview-messages").textContent!.includes("GoHarness"), "engine preview did not load");
+  if (get("preview-title").textContent !== "Review project" ||
+      get("preview-project").textContent !== second || get("session-name").textContent === "Review project") {
+    throw new Error("preview had the wrong identity or changed the active session");
+  }
+  let refused = false;
+  try { await api.preview({id:created.id,project:first}); }
+  catch (error) { refused = String(error).includes("belongs to another project"); }
+  if (!refused) throw new Error("preview accepted a session in the wrong project");
+  get("open-preview").click();
+  await waitFor(() => !preview.open && get("session-name").textContent === "Review project", "could not open a session from its preview");
+  searchSessions("");
   get("session-export").click();
   const format = get<HTMLSelectElement>("export-format");
   if (format.value !== "markdown" || get<HTMLInputElement>("export-tools").checked) throw new Error("export did not default to a transcript without tools");
+  format.value = "html";
+  format.dispatchEvent(new Event("change"));
+  if (get("export-tools-option").hidden) throw new Error("HTML transcript did not offer tool output");
   format.value = "json";
   format.dispatchEvent(new Event("change"));
   if (!get("export-tools-option").hidden) throw new Error("portable archive offered a Markdown-only option");
   get("close-export").click();
   await api.smokeExportSession(created, "markdown", false);
   await api.smokeExportSession(created, "json", false);
+  await api.smokeExportSession(created, "html", false);
+  await api.smokeExportSession(created, "html", true);
   let collision = false;
   try { await api.smokeExportSession(created, "markdown", false); }
   catch (error) { collision = String(error).includes("must not exist"); }

@@ -12,6 +12,7 @@ const paths: Record<string, string> = {
   arrow: "M5 12h14m-5-5 5 5-5 5",
   close: "m6 6 12 12M18 6 6 18",
   activity: "M3 12h4l3-6 4 12 2-6h5",
+  preview: "M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   history: "M3 12a9 9 0 1 1 3 6.7M3 6v6h6m3-5v5l4 2",
   attach: "m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9m-5 13a1.5 1.5 0 0 0 2 2l8-8",
   download: "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",

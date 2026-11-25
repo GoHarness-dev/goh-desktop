@@ -44,8 +44,14 @@ func (s *Service) SmokeExportSession(session desktop.Session, format string, inc
 		return errors.New("an active workspace fixture is required")
 	}
 	name := "session-test.md"
-	if format == "json" {
+	switch format {
+	case "json":
 		name = "session-test.json"
+	case "html":
+		name = "session-test.html"
+		if includeTools {
+			name = "session-test-tools.html"
+		}
 	}
 	return s.host.Export(session, format, includeTools, filepath.Join(filepath.Dir(s.smoke.Report), name))
 }
