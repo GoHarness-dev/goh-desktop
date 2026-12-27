@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test test/*.test.mjs",
     "build": "tsc --noEmit && node clean.mjs && esbuild src/main.ts --bundle --minify --format=esm --splitting --target=es2022 --outdir=dist --loader:.woff2=file --loader:.woff=file && node copy.mjs"
   },
   "dependencies": {

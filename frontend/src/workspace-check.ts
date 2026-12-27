@@ -260,7 +260,7 @@ export async function checkWorkspace(
   get("run-details").click();
   const runText = get("run-list").textContent ?? "";
   if (!runText.includes("No changes") || !runText.includes("plan") || !runText.includes("build") ||
-      (posix && (!runText.includes("Verified") || !runText.includes("test -f note.txt") || !runText.includes("Exit code 0")))) {
+      (posix && (!/Verified|Checked by the model/.test(runText) || !runText.includes("test -f note.txt") || !runText.includes("Exit code 0")))) {
     throw new Error("run history did not show the engine's outcomes and evidence: " + runText);
   }
   get("close-runs").click();

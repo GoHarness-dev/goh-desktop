@@ -58,6 +58,7 @@
             <span id="session-path" class="session-path"></span>
           </div>
           <div class="session-tools">
+            <div id="run-budget" class="run-budget" hidden><span id="budget-text"></span><progress id="budget-meter" aria-labelledby="budget-text"></progress></div>
             <div id="run-status" class="status" role="status"></div>
             <button id="find-session" class="icon-button" title="Find in session" aria-label="Find in session" aria-controls="session-find" aria-expanded="false"><span data-icon="search"></span></button>
             <button id="run-details" class="icon-button" title="Run history" aria-label="Run history" aria-haspopup="dialog"><span data-icon="history"></span></button>
@@ -76,6 +77,15 @@
               <button id="close-session-find" class="icon-button" type="button" aria-label="Close session search" title="Close search"><span data-icon="close"></span></button>
             </div>
             <div id="messages" class="messages" role="log" aria-label="Conversation"></div>
+            <section id="circles" class="circles" aria-label="Run notice" hidden>
+              <p id="circles-text" role="status"></p>
+              <form id="circles-form">
+                <input id="steer-text" aria-label="Tell the agent what to do instead" placeholder="Tell the agent what to do instead" autocomplete="off">
+                <button type="submit" class="primary">Steer</button>
+                <button id="circles-stop" type="button">Stop run</button>
+                <button id="circles-dismiss" type="button" class="quiet">Dismiss</button>
+              </form>
+            </section>
             <section id="challenge" class="challenge" aria-label="Engine input" tabindex="-1" hidden></section>
             <form id="composer" class="composer">
               <div class="compose-box">

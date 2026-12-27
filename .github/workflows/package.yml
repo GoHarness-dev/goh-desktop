@@ -54,6 +54,7 @@ jobs:
           "MAKENSIS=$tool" >> $env:GITHUB_ENV
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run build
+      - run: npm --prefix frontend test
       - run: go test ./...
       - run: go vet ./...
       - name: Fetch and verify upstream binaries

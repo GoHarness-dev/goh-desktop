@@ -138,6 +138,10 @@ main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .status { color: var(--muted); white-space: nowrap; font: .7rem/1.3 var(--mono); padding: 5px 7px; border: 1px solid var(--rule); border-radius: 4px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 .status[data-state="active"] { color: var(--good); }
 .status[data-state="input"] { color: var(--accent); border-color: var(--accent); }
+.run-budget { display: grid; gap: 3px; color: var(--muted); white-space: nowrap; font: .7rem/1.3 var(--mono); }
+.run-budget progress { width: 100%; height: 4px; appearance: none; border: 0; border-radius: 2px; overflow: hidden; background: var(--rule); }
+.run-budget progress::-webkit-progress-bar { background: var(--rule); }
+.run-budget progress::-webkit-progress-value { background: var(--accent); }
 .session-body { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(0,1fr) 190px; }
 .session-body.activity-hidden { grid-template-columns: minmax(0,1fr); }
 .activity { overflow: auto; background: var(--sidebar); border-left: 1px solid var(--subtle-rule); padding: 9px 12px; }
@@ -155,6 +159,10 @@ main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .message.system { color: var(--quiet); font-size: .84rem; }
 .message small { display: block; color: var(--accent); margin-bottom: 4px; font-weight: 600; }
 .message-text { white-space: pre-wrap; }
+.message.summary { border: 1px solid var(--rule); border-radius: 5px; background: var(--surface); }
+.run-card { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 3px 14px; margin: 0; }
+.run-card dt { color: var(--muted); }
+.run-card dd { margin: 0; }
 .message summary { cursor: pointer; }
 .composer { padding: 6px 16px 12px; border-top: 1px solid var(--subtle-rule); }
 .compose-box { border: 1px solid var(--rule); border-radius: 7px; background: var(--surface); }
@@ -164,6 +172,9 @@ textarea, input, select { width: 100%; border: 1px solid var(--rule); background
 .compose-box textarea:focus-visible { outline: none; }
 .compose-actions { display: flex; align-items: center; gap: 8px; justify-content: end; padding: 4px 6px 6px 9px; }
 .compose-actions > span { margin-right: auto; font-family: var(--mono); font-size: .71rem; }
+.circles { padding: 8px 14px; border-top: 1px solid var(--accent); background: var(--active-wash); }
+.circles form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.circles input { flex: 1 1 180px; width: auto; min-width: 0; }
 .challenge { padding: 10px 14px; max-height: 32vh; overflow: auto; border-top: 1px solid var(--accent); background: var(--active-wash); }
 .challenge pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .55rem 0; font: .85rem/1.5 var(--mono); }
 .challenge fieldset { margin: 8px 0; border: 1px solid var(--rule); }
