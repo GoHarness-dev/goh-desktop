@@ -29,7 +29,7 @@ test("the card lists files, proof and missing files", () => {
     { head: "Created", text: "1, 2, 3, 4", more: ["5", "6"] },
     { head: "Changed", text: "main.go", more: undefined },
     { head: "Deleted", text: "old.go", more: undefined },
-    { head: "Proven", text: "12 tests passed (go test ./...)" },
+    { head: "Checked", text: "12 tests passed (go test ./...)" },
     { head: "Missing", text: "report.md (named in your request)" },
   ]);
 });
@@ -41,7 +41,8 @@ test("proof never claims more than the check showed", () => {
   assert.equal(proof("unverified", { kind: "build", passed: true }), "it builds; nothing tested it");
   assert.equal(proof("failed_verification", { command: "make", passed: false }), "nothing: your check still fails (make)");
   assert.equal(proof("verified", { command: "make" }), "your check passed (make)");
-  assert.equal(proof("checked"), "a check the model chose passed");
+  assert.equal(proof("checked"), undefined);
+  assert.equal(row({ outcome: "checked", files }, "Checked"), "a check the model chose passed");
   assert.equal(row({ files }, "Proven"), "nothing: no check passed after the last change");
 });
 

@@ -36,7 +36,7 @@ export function runCard(run: RunSummary): CardRow[] {
   for (const [head, paths] of [["Created", created], ["Changed", modified], ["Deleted", deleted]] as const) {
     if (paths.length) rows.push({ head, text: paths.slice(0, 4).join(", "), more: paths.length > 4 ? paths.slice(4) : undefined });
   }
-  if (created.length + modified.length + deleted.length) rows.push({ head: "Proven", text: proven(run) });
+  if (created.length + modified.length + deleted.length) rows.push({ head: run.outcome === "checked" ? "Checked" : "Proven", text: proven(run) });
   if (run.missing_files?.length) rows.push({ head: "Missing", text: run.missing_files.join(", ") + " (named in your request)" });
   return rows;
 }
