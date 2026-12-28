@@ -54,7 +54,7 @@ The [harness feature report](reports/Desktop%20harness%20features.md) and the [p
 
 ## Development
 
-Use Go 1.27.4, Node 22.23.4, npm, Python 3.9 or later, and an authenticated GitHub CLI for exact engine asset and provenance downloads. macOS builds need Xcode Command Line Tools. Ubuntu 24.04 builds need `build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev`. Windows 11 builds need NSIS on PATH or `MAKENSIS` set to its absolute path. Windows uses the system WebView2 Evergreen runtime.
+Use Go 1.27.5, Node 22.23.4, npm, Python 3.9 or later, and an authenticated GitHub CLI for exact engine asset and provenance downloads. macOS builds need Xcode Command Line Tools. Ubuntu 24.04 builds need `build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev`. Windows 11 builds need NSIS on PATH or `MAKENSIS` set to its absolute path. Windows uses the system WebView2 Evergreen runtime.
 
 From this repo:
 
