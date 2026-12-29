@@ -65,7 +65,35 @@ go test -race ./...
 go vet ./...
 ```
 
-On this workspace’s Mac, the upstream checkout already contains the required Go toolchain. Set `PATH="$PWD/../goh/research/tooling/go/bin:$PATH"` before building if `go` is missing. The build and fixture scripts can also read an absolute tool path from `GO`.
+On this workspace’s Mac, the upstream checkout already contains the required Go toolchain. Set `PATH="$PWD/../harness/research/tooling/go/bin:$PATH"` before building if `go` is missing. The build and fixture scripts can also read an absolute tool path from `GO`.
+
+### Cross-repository checklist
+
+Use this checklist when changing the engine API, Desktop packaging, or the website’s downloads. The `harness`, `desktop`, and `website` checkouts live side by side and each has its own Git history.
+
+- [ ] Run `go test ./...` in `harness`. For changes that affect Desktop, run the workspace smoke test below against the engine built from that checkout.
+- [ ] In `desktop`, run the frontend build and `go test ./...`. For release changes, also run the native package smoke tests with the exact stable engine tag from `engine-version.txt` or the proposed new pin. See the [release runbook](docs/RELEASE.md) for the native matrix.
+- [ ] In `website`, run `npm test`, `npm run check`, and `npm run test:build` when changing downloads or public release content. Run `npm run check:catalogs` to compare the checked-in catalogs with GitHub. Keep links for benchmarks and release-specific documentation tied to their source tags.
+- [ ] For a coordinated release, publish the stable Harness release first, verify it with Desktop’s release dry run, then publish Desktop. Confirm that the website catalog sync picked up the published versions and the engine version recorded in the Desktop release notes.
+
+From `desktop` on macOS or Linux, build both executables into a temporary directory and run the existing Desktop workspace fixture against them. Install the frontend dependencies first with `npm --prefix frontend ci`.
+
+```sh
+(
+  set -eu
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  go_bin="${GO:-go}"
+  engine_revision="$(git -C ../harness rev-parse --short HEAD)"
+  (cd ../harness && CGO_ENABLED=0 "$go_bin" build -trimpath \
+    -ldflags "-X main.version=dev-$engine_revision" -o "$work/goh" ./cmd/harness)
+  npm --prefix frontend run build
+  "$go_bin" build -tags production -o "$work/goh-desktop" .
+  python3 scripts/smoke.py "$work/goh-desktop" --binary --engine "$work/goh" --mode workspace
+)
+```
+
+The fixture uses a temporary profile and a scripted loopback model. It checks the Desktop-to-engine flow through session runs, restoration, import, fork, and transcript export.
 
 ### Build and test a development package
 
@@ -98,7 +126,7 @@ python scripts/smoke.py "out/dev-windows/goh-desktop-windows-$arch-installer.exe
 
 Repeat the smoke command with `--mode workspace` for desktop workflows or `--mode audit` for provider failures, rules, contention, recovery, and idle cleanup. On Windows, use the development installer path with the same mode option. The [end-to-end audit](docs/END-TO-END.md) lists coverage, tested platforms, and remaining live checks.
 
-Run `python3 scripts/update-smoke.py --target darwin-universal --engine .cache/engine-mac --upstream ../goh --work "$(mktemp -d /tmp/goh-desktop-update.XXXXXX)"` for the macOS version transition and tamper fixture. On Windows, use the same script with the native Windows target and a new work folder. The fixture uses an ephemeral signing key, the exact upstream source tag archived outside the engine checkout, and a locally stamped version for the new engine. To compare standalone process measurements, run `python3 scripts/measure-engine.py /absolute/path/to/goh`.
+Run `python3 scripts/update-smoke.py --target darwin-universal --engine .cache/engine-mac --upstream ../harness --work "$(mktemp -d /tmp/goh-desktop-update.XXXXXX)"` for the macOS version transition and tamper fixture. On Windows, use the same script with the native Windows target and a new work folder. The fixture uses an ephemeral signing key, the exact upstream source tag archived outside the engine checkout, and a locally stamped version for the new engine. To compare standalone process measurements, run `python3 scripts/measure-engine.py /absolute/path/to/goh`.
 
 For an unpackaged development run, build the frontend, then run `GOH_DESKTOP_ENGINE=/absolute/path/to/goh go run .`. `GOH_DESKTOP_DATA_DIR` optionally selects a separate absolute development data directory. Production builds ignore both overrides.
 
