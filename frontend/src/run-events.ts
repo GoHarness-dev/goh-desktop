@@ -75,6 +75,26 @@ export function eventLine({ type, data = {} }: EngineEvent, agent = data.agent) 
     case "finishing":
       return "Almost out of budget; asked to write what is missing first" + (data.missing?.length ? ": " + data.missing.join(", ") : "");
     case "completion_check": return "Checking before the end" + (data.reason ? ": " + data.reason : "");
+    case "verification_started": return "Running your check" + (data.command ? ": " + data.command : "");
+    case "verification": return data.passed ? "Your check passed" : "Your check failed";
+    case "steering_delivered": return "Your message reached the model";
+    case "recovery_required": return "A tool was interrupted and may have changed something. Check the project before you go on.";
+    case "project_snapshot_failed": return "No whole-project snapshot for this run" + (data.error ? ": " + data.error : "");
+    case "model_escalated":
+      return data.kept ? `Could not switch models, staying on ${data.kept}` + (data.error ? ": " + data.error : "")
+        : "Switched to " + (data.model || "another model") + (data.reason ? ": " + data.reason : "");
+    case "hook": // a blocked call says so in its own result; a hook that passed is no news
+      return data.exit && !data.blocked ? `Your ${words(data.hook_event || "tool")} hook exited with ${data.exit}` + (data.command ? ": " + data.command : "") : "";
+    case "provider_failover":
+      return data.state === "skipped" ? `Skipped fallback ${data.to || "provider"}`
+        : `The provider failed; trying fallback ${data.to || "provider"}`;
+    case "integration_degraded": return `${data.name || "An integration"} is unavailable for this run` + (data.error ? ": " + data.error : "");
     default: return "";
   }
+}
+
+// retryText is the short status while the engine waits to ask a provider again.
+export function retryText({ reason, attempt, max, delay_ms }: { reason?: string; attempt?: number; max?: number; delay_ms?: number }) {
+  return (reason?.includes("HTTP 429") ? "Rate limited" : "Provider busy") +
+    (delay_ms ? `, waiting ${Math.ceil(delay_ms / 1000)}s` : "") + (attempt && max ? ` (${attempt}/${max})` : "");
 }

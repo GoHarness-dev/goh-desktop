@@ -30,6 +30,8 @@ export type EngineEvent = {
     message?: string | { content?: string };
     result?: { content?: string; error?: boolean };
     reason?: string; count?: number; missing?: string[]; before?: number; after?: number; method?: string;
+    command?: string; passed?: boolean; hook_event?: string; exit?: number; blocked?: boolean; model?: string; kept?: string; error?: string;
+    attempt?: number; max?: number; delay_ms?: number; to?: string; state?: string;
   };
 };
 export type Frame = { event?: EngineEvent; input?: Challenge; end?: boolean; error?: string; pending?: unknown };

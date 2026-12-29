@@ -4,7 +4,7 @@ import { TranscriptFind } from "./transcript-find";
 import { api, onAuthURL, onCommand, onFrames, type Challenge, type EngineEvent, type Frame, type Reply, type RunContext, type RunMode, type RunSummary, type ExportFormat, type Session, type Workspace } from "./api";
 import { runSmoke } from "./smoke";
 import { icon } from "./icons";
-import { circlesText, eventLine, formatRunValue, runCard, runLabel, type CardRow } from "./run-events";
+import { circlesText, eventLine, formatRunValue, retryText, runCard, runLabel, type CardRow } from "./run-events";
 import type { TerminalDock } from "./terminals";
 import "@fontsource/barlow/latin-400.css";
 import "@fontsource/barlow/latin-500.css";
@@ -412,8 +412,25 @@ function applyEvent(tab: Tab, event: EngineEvent) {
     case "going_in_circles": tab.circles = circlesText(data); // falls through: the transcript keeps a line, too
     case "finishing":
     case "completion_check":
-    case "context_compacted": add(tab, { role: "system", text: eventLine(event) }); break;
-    case "assistant_updated": tab.partial = limit(tab.partial + (data.text ?? ""), 32768); break;
+    case "verification_started":
+    case "verification":
+    case "steering_delivered":
+    case "recovery_required":
+    case "project_snapshot_failed":
+    case "model_escalated":
+    case "hook":
+    case "provider_failover":
+    case "integration_degraded":
+    case "context_compacted": {
+      const text = eventLine(event);
+      if (text) add(tab, { role: "system", text });
+      break;
+    }
+    case "provider_retry": tab.toolProgress = retryText(data); break;
+    case "assistant_updated":
+      tab.toolProgress = undefined; // the retry got through
+      tab.partial = limit(tab.partial + (data.text ?? ""), 32768);
+      break;
     case "assistant_reset": tab.partial = ""; break;
     case "assistant_completed": {
       const content = typeof data.message === "object" ? data.message.content : tab.partial;

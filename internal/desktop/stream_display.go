@@ -58,7 +58,41 @@ func displayEvent(event *Event) bool {
 		data.Missing = clipPaths(data.Missing, maxRunFiles)
 		event.Data, _ = json.Marshal(data)
 		return true
-	case "assistant_reset", "permission_resolved":
+	case "verification_started", "verification", "hook", "model_escalated", "project_snapshot_failed", "provider_retry", "provider_failover", "integration_degraded":
+		var data struct {
+			Command string `json:"command,omitempty"`
+			Passed  bool   `json:"passed,omitempty"`
+			Event   string `json:"hook_event,omitempty"`
+			Exit    int    `json:"exit,omitempty"`
+			Blocked bool   `json:"blocked,omitempty"`
+			Model   string `json:"model,omitempty"`
+			Kept    string `json:"kept,omitempty"`
+			Reason  string `json:"reason,omitempty"`
+			Error   string `json:"error,omitempty"`
+			Attempt int    `json:"attempt,omitempty"`
+			Max     int    `json:"max,omitempty"`
+			DelayMS int64  `json:"delay_ms,omitempty"`
+			To      string `json:"to,omitempty"`
+			State   string `json:"state,omitempty"`
+			Name    string `json:"name,omitempty"`
+		}
+		if err := json.Unmarshal(event.Data, &data); err != nil {
+			return false
+		}
+		if event.Type == "hook" {
+			// "event" holds a nested event elsewhere in this transport.
+			var hook struct {
+				Event string `json:"event"`
+			}
+			_ = json.Unmarshal(event.Data, &hook)
+			data.Event = clip(hook.Event, 64)
+		}
+		for _, text := range []*string{&data.Command, &data.Model, &data.Kept, &data.Reason, &data.Error, &data.To, &data.Name} {
+			*text = clip(*text, 512)
+		}
+		event.Data, _ = json.Marshal(data)
+		return true
+	case "assistant_reset", "permission_resolved", "recovery_required", "steering_delivered":
 		event.Data = nil
 		return true
 	case "assistant_updated", "assistant_completed", "tool_progress", "tool_started", "tool_updated", "tool_finished", "subagent_started", "subagent_finished", "subagent_event", "error":

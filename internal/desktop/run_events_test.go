@@ -24,6 +24,9 @@ func TestDisplayEventRunFields(t *testing.T) {
 		{"circles", "going_in_circles", `{"reason":"the same failure","count":3,"tool":"shell"}`, `{"reason":"the same failure","count":3}`},
 		{"finishing", "finishing", `{"missing":["a"]}`, `{"missing":["a"]}`},
 		{"check", "completion_check", `{"reason":"no test ran"}`, `{"reason":"no test ran"}`},
+		{"check result", "verification", `{"command":"make","passed":true,"output":"long"}`, `{"command":"make","passed":true}`},
+		{"hook", "hook", `{"event":"post_tool","tool":"shell","command":"lint","exit":1}`, `{"command":"lint","hook_event":"post_tool","exit":1}`},
+		{"retry", "provider_retry", `{"attempt":2,"max":3,"delay_ms":28000,"reason":"provider HTTP 429"}`, `{"reason":"provider HTTP 429","attempt":2,"max":3,"delay_ms":28000}`},
 		{"compacted", "context_compacted", `{"before":9,"after":3,"method":"superseded_writes","dropped":2}`, `{"before":9,"after":3,"method":"superseded_writes"}`},
 	} {
 		event := Event{RunID: "r", Type: c.kind, Data: json.RawMessage(c.in)}

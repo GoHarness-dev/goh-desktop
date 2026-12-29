@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { circlesText, eventLine, runCard, runLabel } from "../src/run-events.ts";
+import { circlesText, eventLine, retryText, runCard, runLabel } from "../src/run-events.ts";
 
 const row = (run, head) => runCard(run).find(item => item.head === head)?.text;
 
@@ -67,5 +67,15 @@ test("events read as sentences with and without their fields", () => {
   assert.equal(line("subagent_started", { agent: "explore" }), "Explore subagent started");
   assert.equal(line("subagent_finished", { status: "budget_exhausted" }, "explore"), "Explore subagent budget exhausted");
   assert.equal(line("subagent_finished"), "Subagent finished");
+  assert.equal(line("verification", { passed: true }), "Your check passed");
+  assert.equal(line("verification"), "Your check failed");
+  assert.equal(line("hook", { hook_event: "post_tool", exit: 1, command: "lint" }), "Your post tool hook exited with 1: lint");
+  assert.equal(line("hook", { exit: 2, blocked: true }), "");
+  assert.equal(line("hook", { hook_event: "run_finished" }), "");
+  assert.equal(line("model_escalated", { model: "big", reason: "check failed" }), "Switched to big: check failed");
+  assert.equal(line("provider_failover", { to: "backup", state: "skipped" }), "Skipped fallback backup");
+  assert.equal(line("integration_degraded", { name: "search", error: "timeout" }), "search is unavailable for this run: timeout");
+  assert.equal(retryText({ reason: "provider HTTP 429", attempt: 2, max: 3, delay_ms: 27400 }), "Rate limited, waiting 28s (2/3)");
+  assert.equal(retryText({}), "Provider busy");
   assert.equal(line("assistant_started", { requests: 1 }), "");
 });
