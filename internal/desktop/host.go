@@ -634,6 +634,28 @@ func (h *Host) Cancel(session Session) error {
 	return err
 }
 
+// Steer sends a message into the active run; the engine delivers it before
+// its next model request. Engines up to v1.1 have no such route.
+func (h *Host) Steer(session Session, text string) error {
+	if strings.TrimSpace(text) == "" || len(text) > 64<<10 {
+		return errors.New("enter a message of up to 64 KiB")
+	}
+	h.mu.Lock()
+	active := h.runs[session]
+	if active == nil || active.id == "" {
+		h.mu.Unlock()
+		return errors.New("no run is active in this session")
+	}
+	engine, id := active.engine, active.id
+	h.mu.Unlock()
+	err := engine.json(h.ctx, http.MethodPost, "/v1/runs/"+id+"/steer", map[string]string{"prompt": text}, nil)
+	var api *apiError
+	if errors.As(err, &api) && api.status == http.StatusNotFound {
+		return errors.New("the run has ended, or this engine version cannot be steered")
+	}
+	return err
+}
+
 func (h *Host) BeforeRestart() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()

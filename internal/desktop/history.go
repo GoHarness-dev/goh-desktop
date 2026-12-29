@@ -28,6 +28,8 @@ type History struct {
 	Messages  []Message    `json:"messages"`
 	Truncated bool         `json:"truncated"`
 	Runs      []RunSummary `json:"runs,omitempty"`
+	// Unfinished: a run started after the last one in Runs and never ended.
+	Unfinished bool `json:"unfinished,omitempty"`
 }
 
 func openJournal(root *os.Root, id string) (*os.File, *bufio.Reader, Session, error) {
@@ -162,6 +164,7 @@ func (h *Host) History(session Session) (History, error) {
 		case "run_started":
 			context = RunContext{}
 			_ = json.Unmarshal(record.Data, &context)
+			history.Unfinished = true
 			continue
 		case "run_finished":
 			var run RunSummary
@@ -175,6 +178,7 @@ func (h *Host) History(session Session) (History, error) {
 				}
 			}
 			context = RunContext{}
+			history.Unfinished = false
 			continue
 		case "message":
 		default:

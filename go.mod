@@ -1,6 +1,6 @@
 module github.com/Sanidhya14321/goh-desktop
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/Kodecable/crosspty v1.2.0

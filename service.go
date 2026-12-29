@@ -64,6 +64,9 @@ func (s *Service) Answer(session desktop.Session, input string, reply desktop.Re
 	return s.host.Answer(session, input, reply)
 }
 func (s *Service) Cancel(session desktop.Session) error { return s.host.Cancel(session) }
+func (s *Service) Steer(session desktop.Session, text string) error {
+	return s.host.Steer(session, text)
+}
 
 func (s *Service) ProviderStatus() (desktop.ProviderStatus, error) { return s.host.ProviderStatus() }
 func (s *Service) SaveProvider(provider desktop.Provider) error    { return s.host.SaveProvider(provider) }

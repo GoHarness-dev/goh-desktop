@@ -4,6 +4,7 @@ import { TranscriptFind } from "./transcript-find";
 import { api, onAuthURL, onCommand, onFrames, type Challenge, type EngineEvent, type Frame, type Reply, type RunContext, type RunMode, type RunSummary, type ExportFormat, type Session, type Workspace } from "./api";
 import { runSmoke } from "./smoke";
 import { icon } from "./icons";
+import { circlesText, eventLine, formatRunValue, retryText, runCard, runLabel, type CardRow } from "./run-events";
 import type { TerminalDock } from "./terminals";
 import "@fontsource/barlow/latin-400.css";
 import "@fontsource/barlow/latin-500.css";
@@ -31,12 +32,13 @@ const nameOf = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? p
 const limit = (s: string, n = 8192) => s.length > n ? s.slice(0, n) + "\n…" : s;
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-type Entry = { role: string; text: string; label?: string; files?: string[] };
+type Entry = { role: string; text: string; label?: string; files?: string[]; card?: CardRow[] };
 type Child = { agent: string; status: string };
 type Tab = {
   session: Session; entries: Entry[]; children: Map<string, Child>; toolNames: Map<string, string>;
   draft: string; partial: string; running: boolean; status: string; loading: boolean;
   mode: RunMode; runContext?: RunContext; runs: RunSummary[];
+  budget?: { used: number; max: number }; circles?: string; steerDraft: string;
   input?: Challenge; error?: string; recovery?: unknown; sending?: { text: string; recovery?: unknown }; toolProgress?: string;
 };
 const defaults: Workspace = {
@@ -96,6 +98,11 @@ function action(task: () => PromiseLike<unknown>, target: (message: string) => v
 function add(tab: Tab, entry: Entry) {
   tab.entries.push({ ...entry, text: limit(entry.text) });
   if (tab.entries.length > 180) tab.entries.splice(0, tab.entries.length - 180);
+}
+
+function addCard(tab: Tab, run: RunSummary) {
+  const card = runCard(run);
+  if (card.length) add(tab, { role: "summary", label: "Run summary", text: JSON.stringify(card), card });
 }
 
 function persist() {
@@ -313,7 +320,7 @@ async function choose(path: string) {
 async function open(session: Session) {
   if (tabs.has(session.id)) { setActive(session.id); return; }
   if (tabs.size >= 30) throw new Error("Close a session tab before opening another (limit 30).");
-  const tab: Tab = { session, entries: [], children: new Map(), toolNames: new Map(), draft: "", partial: "", running: false, status: "Ready", loading: true, mode: prefs.modes[session.id] ?? "default", runs: [] };
+  const tab: Tab = { session, entries: [], children: new Map(), toolNames: new Map(), draft: "", steerDraft: "", partial: "", running: false, status: "Ready", loading: true, mode: prefs.modes[session.id] ?? "default", runs: [] };
   tabs.set(session.id, tab);
   setActive(session.id);
   try {
@@ -323,6 +330,7 @@ async function open(session: Session) {
     if (latest) tab.status = runLabel(latest);
     if (history.truncated) add(tab, { role: "system", text: "Showing recent messages. The engine retains the full session journal." });
     for (const message of history.messages) add(tab, { role: message.role, text: message.content, files: message.files });
+    if (latest && !history.unfinished) addCard(tab, latest);
   } catch (error) {
     tab.error = errorText(error);
   } finally {
@@ -386,6 +394,7 @@ function applyEvent(tab: Tab, event: EngineEvent) {
         tab.sending = undefined;
       }
       tab.children.clear();
+      tab.budget = tab.circles = undefined;
       tab.runContext = { agent: data.agent, agent_mode: data.agent_mode };
       tab.status = "Running";
       break;
@@ -395,8 +404,33 @@ function applyEvent(tab: Tab, event: EngineEvent) {
       if (message && data.paths?.length) message.files = [...new Set([...(message.files ?? []), ...data.paths])];
       break;
     }
-    case "assistant_started": tab.partial = ""; tab.toolProgress = undefined; break;
-    case "assistant_updated": tab.partial = limit(tab.partial + (data.text ?? ""), 32768); break;
+    case "assistant_started":
+      tab.partial = "";
+      tab.toolProgress = undefined;
+      if (data.max_requests) tab.budget = { used: data.requests ?? 0, max: data.max_requests };
+      break;
+    case "going_in_circles": tab.circles = circlesText(data); // falls through: the transcript keeps a line, too
+    case "finishing":
+    case "completion_check":
+    case "verification_started":
+    case "verification":
+    case "steering_delivered":
+    case "recovery_required":
+    case "project_snapshot_failed":
+    case "model_escalated":
+    case "hook":
+    case "provider_failover":
+    case "integration_degraded":
+    case "context_compacted": {
+      const text = eventLine(event);
+      if (text) add(tab, { role: "system", text });
+      break;
+    }
+    case "provider_retry": tab.toolProgress = retryText(data); break;
+    case "assistant_updated":
+      tab.toolProgress = undefined; // the retry got through
+      tab.partial = limit(tab.partial + (data.text ?? ""), 32768);
+      break;
     case "assistant_reset": tab.partial = ""; break;
     case "assistant_completed": {
       const content = typeof data.message === "object" ? data.message.content : tab.partial;
@@ -427,6 +461,7 @@ function applyEvent(tab: Tab, event: EngineEvent) {
       if (event.type === "subagent_finished") child.status = data.status ?? "Finished";
       else if (data.event?.type === "tool_started") child.status = data.event.data?.name ?? "Using tool";
       else if (data.event?.type === "assistant_started") child.status = "Working";
+      if (event.type !== "subagent_event") add(tab, { role: "system", text: eventLine(event, child.agent) });
       tab.children.set(key, child);
       if (tab.children.size > 30) tab.children.delete(tab.children.keys().next().value!);
       break;
@@ -439,6 +474,7 @@ function applyEvent(tab: Tab, event: EngineEvent) {
         if (tab.runs.length > 12) tab.runs.shift();
       }
       tab.status = runLabel(data);
+      addCard(tab, data);
       if (tab.session.id === active && runDialog.open) drawRunHistory(tab);
       tab.input = undefined;
       break;
@@ -461,7 +497,12 @@ onFrames((id, frames) => {
     if (frame.input) tab.input = frame.input;
     if (frame.end) {
       tab.running = false;
-      tab.input = undefined;
+      tab.budget = tab.circles = tab.input = undefined;
+      if (tab.steerDraft && !tab.draft) { // unsent steering text becomes the next message
+        tab.draft = tab.steerDraft;
+        if (active === id) prompt.value = tab.draft;
+      }
+      tab.steerDraft = "";
       tab.toolProgress = undefined;
       if (frame.error) { tab.error = frame.error; tab.status = frame.error === "Cancelled" ? "Cancelled" : "Stopped"; }
       tab.recovery = frame.pending ?? tab.sending?.recovery;
@@ -493,6 +534,15 @@ function drawSession() {
   get("session-path").title = tab.session.project;
   get("run-status").dataset.state = tab.input ? "input" : tab.running ? "active" : "idle";
   get("run-status").textContent = tab.input ? "Needs input" : tab.toolProgress ? limit(tab.toolProgress, 45) : tab.status;
+  const budget = tab.running ? tab.budget : undefined;
+  get("run-budget").hidden = !budget;
+  if (budget) {
+    get("budget-text").textContent = `Requests ${budget.used} of ${budget.max}`;
+    const meter = get<HTMLProgressElement>("budget-meter");
+    meter.max = budget.max;
+    meter.value = budget.used;
+  }
+  drawCircles(tab);
   get<HTMLButtonElement>("attach-files").disabled = tab.loading || !!tab.recovery;
   agentMode.value = tab.mode;
   agentMode.disabled = tab.running || tab.loading || !!tab.recovery;
@@ -527,6 +577,8 @@ function drawSession() {
       const details = element("details");
       details.append(element("summary", label),element("pre",e.text));
       row.append(details);
+    } else if (e.card) {
+      row.append(element("small", label), drawCard(e.card));
     } else {
       const body = element("div", "", "message-text");
       if (formatted) {
@@ -561,7 +613,6 @@ function drawSession() {
     transcriptChanged = true;
   }
   if (transcriptChanged) findSession.update();
-  if (nearBottom || switching) transcript.scrollTop = transcript.scrollHeight;
   const agents = [...tab.children.entries()].map(([id, child]) => {
     const row = element("div", "", "agent");
     row.title = id;
@@ -571,7 +622,54 @@ function drawSession() {
   get("agents").replaceChildren(...(agents.length ? agents : [element("p", "No child agents in this session.", "muted")]));
   if (tab.error) announce(tab.error);
   drawInput(tab);
+  // Last: the alert and input panes above resize the transcript.
+  if (nearBottom || switching) transcript.scrollTop = transcript.scrollHeight;
 }
+
+function drawCard(card: CardRow[]) {
+  const list = element("dl", "", "message-text run-card");
+  for (const { head, text, more } of card) {
+    const value = element("dd", text);
+    if (more) {
+      const details = element("details");
+      details.append(element("summary", `and ${more.length} more`), document.createTextNode(more.join(", ")));
+      value.append(details);
+    }
+    list.append(element("dt", head), value);
+  }
+  return list;
+}
+
+const steerInput = get<HTMLInputElement>("steer-text");
+function drawCircles(tab: Tab) {
+  const text = tab.running ? tab.circles ?? "" : "";
+  get("circles").hidden = !text;
+  if (get("circles-text").textContent !== text) get("circles-text").textContent = text;
+  if (steerInput.value !== tab.steerDraft) steerInput.value = tab.steerDraft;
+}
+steerInput.oninput = () => { const tab = tabs.get(active); if (tab) tab.steerDraft = steerInput.value; };
+get("circles-dismiss").onclick = () => {
+  const tab = tabs.get(active);
+  if (!tab) return;
+  tab.circles = undefined;
+  drawSession();
+  prompt.focus();
+};
+get<HTMLFormElement>("circles-form").onsubmit = event => {
+  event.preventDefault();
+  const tab = tabs.get(active);
+  const text = tab?.steerDraft.trim();
+  if (!tab || !text) return;
+  void action(async () => {
+    tab.steerDraft = ""; // cleared first: a second Enter must not send it twice
+    try { await api.steer(tab.session, text); } catch (error) { tab.steerDraft = text; throw error; }
+    add(tab, { role: "user", label: "You, during the run", text });
+    tab.circles = undefined;
+    announce();
+    queueRender();
+    prompt.focus();
+  })();
+};
 
 function drawInput(tab: Tab) {
   const pane = get("challenge");
@@ -801,7 +899,9 @@ prompt.onkeydown = event => {
     get<HTMLFormElement>("composer").requestSubmit();
   }
 };
-get("cancel").onclick = action(async () => { const tab = tabs.get(active); if (tab) await api.cancel(tab.session); });
+const cancelRun = action(async () => { const tab = tabs.get(active); if (tab) await api.cancel(tab.session); });
+get("cancel").onclick = cancelRun;
+get("circles-stop").onclick = cancelRun;
 
 const providerDialog = get<HTMLDialogElement>("provider-dialog");
 const providerMessage = (message: string) => { get("provider-status").textContent = message; };
@@ -1022,17 +1122,6 @@ get<HTMLFormElement>("rename-form").onsubmit = event => {
 };
 
 const runDialog = get<HTMLDialogElement>("run-dialog");
-const formatRunValue = (label: string) => label.replaceAll("_", " ").replace(/^./, char => char.toUpperCase());
-
-function runLabel(run: RunSummary) {
-  switch (run.outcome) {
-    case "verified": return "Verified";
-    case "unverified": return "Changes unverified";
-    case "no_changes": return "No changes";
-    case "failed_verification": return "Verification failed";
-    default: return run.status ? formatRunValue(run.status) : "Finished";
-  }
-}
 
 function drawRunHistory(tab: Tab) {
   get("run-context").textContent = sessionLabel(tab.session) + " · " + nameOf(tab.session.project);
@@ -1051,6 +1140,7 @@ function drawRunHistory(tab: Tab) {
       const check = evidence.passed === undefined ? "Check recorded" : evidence.passed ? "Check passed" : "Check failed";
       const exit = evidence.exit_code === undefined ? "" : "Exit code " + evidence.exit_code;
       row.append(element("p", [check, evidence.source, evidence.kind, evidence.scope, exit].filter(Boolean).join(" · ")));
+      if (evidence.summary) row.append(element("p", evidence.summary));
       if (evidence.command) row.append(element("pre", evidence.command));
       if (evidence.revision) row.append(element("p", "Revision " + evidence.revision, "muted"));
     }
@@ -1423,7 +1513,7 @@ void action(async () => {
         get("run-details").click();
         const runText = get("run-list").textContent ?? "";
         if (agentMode.value !== "build" || !runText.includes("No changes") ||
-            (!/Win/.test(navigator.platform) && (!runText.includes("Verified") || !runText.includes("test -f note.txt")))) {
+            (!/Win/.test(navigator.platform) && (!/Verified|Checked by the model/.test(runText) || !runText.includes("test -f note.txt")))) {
           throw new Error("the app did not restore the engine run evidence and selected mode");
         }
         get("close-runs").click();

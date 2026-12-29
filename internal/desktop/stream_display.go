@@ -31,13 +31,68 @@ func displayEvent(event *Event) bool {
 		if event.Type == "images_attached" {
 			limit = maxContextImages
 		}
-		data.Paths = data.Paths[:min(len(data.Paths), limit)]
-		for i, path := range data.Paths {
-			data.Paths[i] = clip(path, 4096)
+		data.Paths = clipPaths(data.Paths, limit)
+		event.Data, _ = json.Marshal(data)
+		return true
+	case "assistant_started":
+		var data struct {
+			Requests    int `json:"requests,omitempty"`
+			MaxRequests int `json:"max_requests,omitempty"`
+		}
+		_ = json.Unmarshal(event.Data, &data)
+		event.Data, _ = json.Marshal(data)
+		return true
+	case "going_in_circles", "finishing", "completion_check", "context_compacted":
+		var data struct {
+			Reason  string   `json:"reason,omitempty"`
+			Count   int      `json:"count,omitempty"`
+			Missing []string `json:"missing,omitempty"`
+			Before  int      `json:"before,omitempty"`
+			After   int      `json:"after,omitempty"`
+			Method  string   `json:"method,omitempty"`
+		}
+		if err := json.Unmarshal(event.Data, &data); err != nil {
+			return false
+		}
+		data.Reason = clip(data.Reason, 512)
+		data.Missing = clipPaths(data.Missing, maxRunFiles)
+		event.Data, _ = json.Marshal(data)
+		return true
+	case "verification_started", "verification", "hook", "model_escalated", "project_snapshot_failed", "provider_retry", "provider_failover", "integration_degraded":
+		var data struct {
+			Command string `json:"command,omitempty"`
+			Passed  bool   `json:"passed,omitempty"`
+			Event   string `json:"hook_event,omitempty"`
+			Exit    int    `json:"exit,omitempty"`
+			Blocked bool   `json:"blocked,omitempty"`
+			Model   string `json:"model,omitempty"`
+			Kept    string `json:"kept,omitempty"`
+			Reason  string `json:"reason,omitempty"`
+			Error   string `json:"error,omitempty"`
+			Attempt int    `json:"attempt,omitempty"`
+			Max     int    `json:"max,omitempty"`
+			DelayMS int64  `json:"delay_ms,omitempty"`
+			To      string `json:"to,omitempty"`
+			State   string `json:"state,omitempty"`
+			Name    string `json:"name,omitempty"`
+		}
+		if err := json.Unmarshal(event.Data, &data); err != nil {
+			return false
+		}
+		if event.Type == "hook" {
+			// "event" holds a nested event elsewhere in this transport.
+			var hook struct {
+				Event string `json:"event"`
+			}
+			_ = json.Unmarshal(event.Data, &hook)
+			data.Event = clip(hook.Event, 64)
+		}
+		for _, text := range []*string{&data.Command, &data.Model, &data.Kept, &data.Reason, &data.Error, &data.To, &data.Name} {
+			*text = clip(*text, 512)
 		}
 		event.Data, _ = json.Marshal(data)
 		return true
-	case "assistant_started", "assistant_reset", "permission_resolved":
+	case "assistant_reset", "permission_resolved", "recovery_required", "steering_delivered":
 		event.Data = nil
 		return true
 	case "assistant_updated", "assistant_completed", "tool_progress", "tool_started", "tool_updated", "tool_finished", "subagent_started", "subagent_finished", "subagent_event", "error":

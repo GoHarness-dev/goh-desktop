@@ -3,10 +3,13 @@ import { Call, Events } from "@wailsio/runtime";
 export type Session = { id: string; project: string };
 export type RunMode = "default" | "plan" | "build";
 export type RunContext = { agent?: string; agent_mode?: string };
-export type CheckEvidence = { command?: string; source?: string; kind?: string; scope?: string; passed?: boolean; exit_code?: number; revision?: string };
+export type CheckEvidence = { command?: string; source?: string; kind?: string; scope?: string; summary?: string; passed?: boolean; exit_code?: number; revision?: string };
 export type RunSummary = RunContext & {
   run_id?: string; operation?: string; status?: string; outcome?: string; duration_ms?: number; time?: number;
   verification_detail?: { change_tracking?: string; evidence?: CheckEvidence };
+  // Engines up to v1.1 send none of these.
+  requests?: number; max_requests?: number; missing_files?: string[];
+  files?: { created?: string[]; modified?: string[]; deleted?: string[] };
 };
 export type ExportFormat = "markdown" | "html" | "json";
 export type SessionPreview = Session & { title: string; user?: string; assistant?: string;
@@ -26,11 +29,14 @@ export type EngineEvent = {
     paths?: string[]; text?: string; name?: string; tool?: string; target?: string; chars?: number;
     message?: string | { content?: string };
     result?: { content?: string; error?: boolean };
+    reason?: string; count?: number; missing?: string[]; before?: number; after?: number; method?: string;
+    command?: string; passed?: boolean; hook_event?: string; exit?: number; blocked?: boolean; model?: string; kept?: string; error?: string;
+    attempt?: number; max?: number; delay_ms?: number; to?: string; state?: string;
   };
 };
 export type Frame = { event?: EngineEvent; input?: Challenge; end?: boolean; error?: string; pending?: unknown };
 export type Reply = { allow: boolean } | { answers: string[][] } | { dismiss: boolean };
-export type History = { messages: { role: string; content: string; files?: string[] }[]; truncated: boolean; runs?: RunSummary[] };
+export type History = { messages: { role: string; content: string; files?: string[] }[]; truncated: boolean; runs?: RunSummary[]; unfinished?: boolean };
 export type Smoke = { projects: string[]; endpoint: string; report: string; mode: string };
 
 const ns = "main.Service.";
@@ -67,6 +73,7 @@ export const api = {
   smokeExportSession: (session: Session, format: ExportFormat, includeTools: boolean) => call<void>("SmokeExportSession", session, format, includeTools),
   answer: (session: Session, input: string, reply: Reply) => call<void>("Answer", session, input, reply),
   cancel: (session: Session) => call<void>("Cancel", session),
+  steer: (session: Session, text: string) => call<void>("Steer", session, text),
   provider: () => call<Provider & { source: string }>("ProviderStatus"),
   saveProvider: (p: Provider) => call<void>("SaveProvider", p),
   login: (switchAccount: boolean) => call<void>("Login", switchAccount),

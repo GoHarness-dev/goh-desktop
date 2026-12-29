@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch an installed development package with a clean profile and scripted model."""
+"""Smoke-test a development build with a clean profile and scripted model."""
 import argparse
 import base64
 import contextlib
@@ -286,15 +286,25 @@ def audit_projects(root, env, endpoint, projects):
     (sessions / (session_id + ".jsonl")).write_text("".join(json.dumps(record)+"\n" for record in records),encoding="utf-8")
 
 
-def engine_processes(binary, root):
+def engine_processes(binary, root, engine=None, baseline=()):
+    if engine is not None:
+        engine_path = str(engine)
+        if platform.system() == "Windows":
+            return [name for pid, _, _, name in process_table()
+                    if pid not in baseline and name.casefold() == engine_path.casefold()]
+        sessions = str((root / "desktop-data/sessions").resolve())
+        return [name for _, _, _, name in process_table()
+                if name.startswith(engine_path + " serve ") and " --session-dir " + sessions in name]
     prefix = str(binary.parent / "goh") + " serve "
     windows_store = str(root / "desktop-data/engine").casefold()
     return [name for _,_,_,name in process_table()
             if name.startswith(prefix) or name.casefold().startswith(windows_store)]
 
 
-def execute(binary, root, endpoint, mode, launcher):
+def execute(binary, root, endpoint, mode, launcher, engine=None):
     env = clean_env(root)
+    if engine is not None:
+        env["GOH_DESKTOP_ENGINE"] = str(engine)
     config = root / "smoke.json"
     report = root / "report.json"
     report.unlink(missing_ok=True)
@@ -352,7 +362,7 @@ def execute(binary, root, endpoint, mode, launcher):
                             sampled["cold_start_ms"] = round((time.monotonic()-started)*1000)
                         sampled[step] = snapshot(binary,baseline)
                     if step == "audit-idle":
-                        assert engine_processes(binary, root), "no engine helper was running before the idle interval"
+                        assert engine_processes(binary, root, engine, baseline), "no engine helper was running before the idle interval"
                     if step == "audit-passed":
                         assert saw_idle_exit, "engine did not expire while the desktop was open"
                         sampled["idle_helper_exit"] = True
@@ -369,7 +379,7 @@ def execute(binary, root, endpoint, mode, launcher):
                                     raise RuntimeError("desktop launcher app did not quit")
                             if step == "passed":
                                 sampled["after_exit"] = snapshot(binary,baseline)
-                                orphans = engine_processes(binary, root)
+                                orphans = engine_processes(binary, root, engine, baseline)
                                 assert not orphans, f"orphaned engine helpers: {orphans}"
                                 assert (projects[0] / "note.txt").read_text() == "scripted approved\n"
                                 assert not (projects[1] / "note.txt").exists()
@@ -381,14 +391,14 @@ def execute(binary, root, endpoint, mode, launcher):
                         staged = True
                     previous = step
                 if step == "audit-idle" and not saw_idle_exit and time.monotonic() >= next_idle_probe:
-                    saw_idle_exit = not engine_processes(binary, root)
+                    saw_idle_exit = not engine_processes(binary, root, engine, baseline)
                     next_idle_probe = time.monotonic() + 0.5
                 if process.poll() is not None and not staged:
                     # Give the report file one more pass after an orderly exit.
                     if not report.exists() and (command[0] != "gio" or process.returncode != 0):
                         raise RuntimeError(f"desktop exited early ({process.returncode})")
                 time.sleep(interval)
-            raise TimeoutError("packaged app did not finish its smoke test; last step: "+previous)
+            raise TimeoutError("desktop did not finish its smoke test; last step: "+previous)
         finally:
             if command[0] in ("open", "gio"):
                 for pid,_,_,name in process_table():
@@ -402,26 +412,33 @@ def execute(binary, root, endpoint, mode, launcher):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("package",type=Path)
+    parser.add_argument("artifact", type=Path, help="development installer or executable when using --binary")
+    parser.add_argument("--binary", action="store_true", help="run the executable directly")
+    parser.add_argument("--engine", type=Path, help="override the engine for a development executable")
     parser.add_argument("--work",type=Path)
     parser.add_argument("--mode",default="smoke",choices=["smoke","measure","idle","workspace","audit"])
     parser.add_argument("--launcher",action="store_true")
     parser.add_argument("--installed",action="store_true",help="use the Ubuntu package already installed by APT")
     args = parser.parse_args()
+    if args.binary and (args.launcher or args.installed):
+        parser.error("--binary cannot be combined with --launcher or --installed")
+    if args.engine is not None and not args.binary:
+        parser.error("--engine requires --binary")
+    engine = args.engine.resolve() if args.engine is not None else None
     with contextlib.ExitStack() as stack:
         root = args.work.resolve() if args.work else Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
         root.mkdir(parents=True, exist_ok=True)
         endpoint = stack.enter_context(serve(ScriptedModel))
-        binary = stack.enter_context(install(args.package,root,args.installed))
+        binary = args.artifact.resolve() if args.binary else stack.enter_context(install(args.artifact, root, args.installed))
         try:
-            results = execute(binary,root,endpoint,args.mode,args.launcher)
+            results = execute(binary,root,endpoint,args.mode,args.launcher,engine)
             if args.mode == "audit":
                 (root / "recovery project").rename(root / "moved recovery project")
-                resumed = execute(binary,root,endpoint,"audit-reopen",args.launcher)
+                resumed = execute(binary,root,endpoint,"audit-reopen",args.launcher,engine)
                 assert resumed["step"] == "audit-restored"
                 results["missing_project_reopen"] = True
             if args.mode == "workspace":
-                restored = execute(binary,root,endpoint,"workspace-reopen",args.launcher)
+                restored = execute(binary,root,endpoint,"workspace-reopen",args.launcher,engine)
                 assert restored["session"] == results["session"], "a different session was restored"
                 results["reopened"] = restored["step"] == "workspace-restored"
                 transcript = (root / "session-test.md").read_text(encoding="utf-8")
@@ -450,7 +467,8 @@ def main():
             if log_path.exists():
                 print(log_path.read_text(errors="replace")[-12000:])
             raise
-        results["installer_bytes"] = args.package.stat().st_size
+        size_key = "executable_bytes" if args.binary else "installer_bytes"
+        results[size_key] = args.artifact.stat().st_size
         print(json.dumps(results,indent=2))
         (root / "result.json").write_text(json.dumps(results,indent=2)+"\n")
 
