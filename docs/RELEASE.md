@@ -16,7 +16,7 @@ Manual dispatch example after pushing the repo:
 
 ```sh
 gh workflow run release.yml --repo OWNER/goh-desktop --ref main \
-  -f engine_tag=v1.3.0 -f channel=stable -f dry_run=true
+  -f engine_tag=v1.3.1 -f channel=stable -f dry_run=true
 ```
 
 To validate an already assembled set of local development packages without Actions, place only the five installers and three updater payloads and five `engine-*.json` records under one directory. Use the same desktop version and upstream tag for all elements.
@@ -24,7 +24,7 @@ To validate an already assembled set of local development packages without Actio
 ```sh
 python3 scripts/release.py --artifacts out/release-inputs --output out/release-dry-run \
   --repo OWNER/goh-desktop --commit "$(git rev-parse HEAD)" --version 0.1.1 \
-  --engine-tag v1.3.0 --channel stable
+  --engine-tag v1.3.1 --channel stable
 ```
 
 ## Credentials
