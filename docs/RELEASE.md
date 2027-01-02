@@ -16,7 +16,7 @@ Manual dispatch example after pushing the repo:
 
 ```sh
 gh workflow run release.yml --repo OWNER/goh-desktop --ref main \
-  -f engine_tag=v1.3.0 -f channel=stable -f dry_run=true
+  -f engine_tag=v1.3.1 -f channel=stable -f dry_run=true
 ```
 
 To validate an already assembled set of local development packages without Actions, place only the five installers and three updater payloads and five `engine-*.json` records under one directory. Use the same desktop version and upstream tag for all elements.
@@ -24,7 +24,7 @@ To validate an already assembled set of local development packages without Actio
 ```sh
 python3 scripts/release.py --artifacts out/release-inputs --output out/release-dry-run \
   --repo OWNER/goh-desktop --commit "$(git rev-parse HEAD)" --version 0.1.1 \
-  --engine-tag v1.3.0 --channel stable
+  --engine-tag v1.3.1 --channel stable
 ```
 
 ## Credentials
@@ -63,8 +63,8 @@ Run `sudo apt update && sudo apt install goh-desktop`, then upgrade through APT.
 
 ## Automatic release checks
 
-The [Desktop release workflow](../.github/workflows/release.yml) checks the latest public stable [GoHarness engine release](https://github.com/Sanidhya14321/goh/releases/latest) every six hours. It resolves the exact tag before packaging. When the engine advances within the supported 1.x range, a successful scheduled dry run updates `engine-version.txt`. Pull requests and pushes use that verified pin for native CI.
+The [Desktop release workflow](../.github/workflows/release.yml) checks the latest public stable [GoHarness engine release](https://github.com/GoHarness-dev/goh/releases/latest) every six hours. It resolves the exact tag before packaging. When the engine advances within the supported 1.x range, a successful scheduled dry run updates `engine-version.txt`. Pull requests and pushes use that verified pin for native CI.
 
 Set the repository Actions variable `DESKTOP_AUTO_PUBLISH=true` after configuring and verifying the signing environments above. Scheduled runs then publish signed stable Desktop releases when the public Desktop release needs a newer engine. The publisher checks the existing release before promotion and rejects engine downgrades. A manual dispatch can pick an exact stable tag or use the latest stable engine.
 
-The [website’s GitHub workflow](https://github.com/Sanidhya14321/goh-website/blob/main/.github/workflows/sync-releases.yml) reads the public stable Desktop release and its recorded engine tag. It updates the live [download page](https://goh-website-three.vercel.app/downloads/#desktop) when the full installer set is published.
+The [website’s GitHub workflow](https://github.com/GoHarness-dev/goh-website/blob/main/.github/workflows/sync-releases.yml) reads the public stable Desktop release and its recorded engine tag. It updates the live [download page](https://goh-website-three.vercel.app/downloads/#desktop) when the full installer set is published.
